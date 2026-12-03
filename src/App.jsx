@@ -16,31 +16,18 @@ export default function App() {
       <Routes>
         {/* Home / Protected Dashboard */}
         <Route path="/" element={<Home />} />
-        <Route path="/index.html" element={<Home />} />
 
         {/* Authentication */}
         <Route path="/login" element={<Login />} />
-        <Route path="/login.html" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/register.html" element={<Register />} />
 
         {/* Courses */}
         <Route path="/courses" element={<Courses />} />
-        <Route path="/courses.html" element={<Courses />} />
         <Route path="/course-details" element={<CourseDetails />} />
-        <Route path="/course-details.html" element={<CourseDetails />} />
 
         {/* Instructor Dashboard */}
         <Route
           path="/instructor"
-          element={
-            <ProtectedRoute requiredRole="instructor">
-              <Instructor />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/instructor.html"
           element={
             <ProtectedRoute requiredRole="instructor">
               <Instructor />
