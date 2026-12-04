@@ -13,6 +13,7 @@ dist-ssr/
 # Logs and reports
 *.log
 coverage/
+server/uploads/
 
 # Editor and operating-system files
 .vscode/

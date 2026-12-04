@@ -1,6 +1,7 @@
 import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
+import NotificationBell from "./NotificationBell.jsx";
 
 export default function Navbar() {
   const { currentUser, isLoggedIn, logout } = useAuth();
@@ -15,7 +16,7 @@ export default function Navbar() {
     <header className="site-header">
       <nav className="top-nav">
         <Link to="/" className="brand">
-          <span>EduStream LMS</span>
+          <span>LearnFlow</span>
           <span className="brand-badge">React</span>
         </Link>
         <div className="nav-links">
@@ -34,6 +35,10 @@ export default function Navbar() {
               {currentUser?.role === "instructor" && (
                 <NavLink to="/instructor">Instructor Panel</NavLink>
               )}
+              {currentUser?.role === "admin" && (
+                <NavLink to="/admin">Admin Panel</NavLink>
+              )}
+              <NotificationBell />
               <span id="welcomeMsg" className="user-badge-header">
                 Welcome, {currentUser?.name}
               </span>

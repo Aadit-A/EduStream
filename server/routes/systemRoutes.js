@@ -29,7 +29,7 @@ router.get("/health", (req, res) => {
  */
 router.get("/syllabus/stream-demo", (req, res) => {
   const reportPayload = {
-    institution: "EduStream LMS",
+    institution: "LearnFlow",
     generatedBy: "Member 1 — Node.js & Express Engineering",
     nodeEngine: process.version,
     systemArchitecture: os.arch(),
@@ -51,7 +51,7 @@ router.get("/syllabus/stream-demo", (req, res) => {
   console.log(`[SYLLABUS DEMO] Buffer allocated with size: ${bufferData.length} bytes`);
   // Set HTTP headers for file stream download
   res.setHeader("Content-Type", "application/json");
-  res.setHeader("Content-Disposition", 'attachment; filename="edustream-manifest.json"');
+  res.setHeader("Content-Disposition", 'attachment; filename="learnflow-manifest.json"');
   res.setHeader("X-Buffer-Byte-Length", bufferData.length.toString());
   // Node.js Stream piping: Streaming data without loading massive payloads into memory
   const readableStream = Readable.from(bufferData);

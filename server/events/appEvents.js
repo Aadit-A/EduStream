@@ -1,6 +1,6 @@
 const EventEmitter = require("events");
 /**
- * Domain Event Emitter for EduStream LMS
+ * Domain Event Emitter for LearnFlow
  * Demonstrates Node.js EventEmitter and Observer pattern
  * Decouples core database operations from side-effects like logging or notifications
  */
@@ -21,5 +21,39 @@ appEvents.on("course:deleted", (courseData) => {
 // Event Listener: User Registration
 appEvents.on("user:registered", (user) => {
   console.log(`[EVENT] User Registered: ${user.name} <${user.email}> as [${user.role}]`);
+});
+// Event Listener: OTP Sent
+appEvents.on("user:otp_sent", ({ email, purpose }) => {
+  console.log(`[EVENT] OTP Sent: <${email}> (purpose: ${purpose})`);
+});
+// Event Listener: User Verified
+appEvents.on("user:verified", (user) => {
+  console.log(`[EVENT] User Verified: ${user.name} <${user.email}>`);
+});
+// Event Listener: User Logged In
+appEvents.on("user:logged_in", (user) => {
+  console.log(`[EVENT] User Logged In: ${user.name} <${user.email}>`);
+});
+// Event Listeners: Admin User Management
+appEvents.on("admin:user_updated", ({ targetId, actorId, role }) => {
+  console.log(`[EVENT] Admin (${actorId}) updated user ${targetId} [role: ${role}]`);
+});
+appEvents.on("admin:user_deleted", ({ targetId, email, actorId }) => {
+  console.log(`[EVENT] Admin (${actorId}) deleted user ${targetId} <${email}>`);
+});
+appEvents.on("course:enrolled", ({ studentId, courseId, title }) => {
+  console.log(`[EVENT] Student (${studentId}) enrolled in "${title}" (${courseId})`);
+});
+appEvents.on("admin:enrollment_updated", ({ enrollmentId, hasAccess, actorId }) => {
+  console.log(`[EVENT] Admin (${actorId}) updated enrollment ${enrollmentId} [hasAccess: ${hasAccess}]`);
+});
+appEvents.on("admin:enrollment_deleted", ({ enrollmentId, actorId }) => {
+  console.log(`[EVENT] Admin (${actorId}) deleted enrollment ${enrollmentId}`);
+});
+appEvents.on("video:uploaded", ({ videoId, courseId, title, isPublished }) => {
+  console.log(`[EVENT] Video Uploaded: "${title}" (${videoId}) in course ${courseId} [published: ${isPublished}]`);
+});
+appEvents.on("user:password_reset", (user) => {
+  console.log(`[EVENT] Password Reset: ${user.name} <${user.email}>`);
 });
 module.exports = appEvents;

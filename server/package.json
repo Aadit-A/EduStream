@@ -1,7 +1,7 @@
 {
-  "name": "edustream-server",
+  "name": "learnflow-server",
   "version": "1.0.0",
-  "description": "EduStream LMS Backend — Express + MongoDB",
+  "description": "LearnFlow Backend — Express + MongoDB",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -15,7 +15,9 @@
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.7.0"
+    "mongoose": "^8.7.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.3"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
