@@ -8,6 +8,7 @@ import Register from "./pages/Register.jsx";
 import Courses from "./pages/Courses.jsx";
 import CourseDetails from "./pages/CourseDetails.jsx";
 import Instructor from "./pages/Instructor.jsx";
+import Admin from "./pages/Admin.jsx";
 
 export default function App() {
   return (
@@ -16,19 +17,14 @@ export default function App() {
       <Routes>
         {/* Home / Protected Dashboard */}
         <Route path="/" element={<Home />} />
-        <Route path="/index.html" element={<Home />} />
 
         {/* Authentication */}
         <Route path="/login" element={<Login />} />
-        <Route path="/login.html" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route path="/register.html" element={<Register />} />
 
         {/* Courses */}
         <Route path="/courses" element={<Courses />} />
-        <Route path="/courses.html" element={<Courses />} />
         <Route path="/course-details" element={<CourseDetails />} />
-        <Route path="/course-details.html" element={<CourseDetails />} />
 
         {/* Instructor Dashboard */}
         <Route
@@ -39,11 +35,13 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+
+        {/* Admin Dashboard */}
         <Route
-          path="/instructor.html"
+          path="/admin"
           element={
-            <ProtectedRoute requiredRole="instructor">
-              <Instructor />
+            <ProtectedRoute requiredRole="admin">
+              <Admin />
             </ProtectedRoute>
           }
         />

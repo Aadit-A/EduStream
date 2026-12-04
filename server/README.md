@@ -1,6 +1,6 @@
-# EduStream Backend — Member 2 Deliverable (MongoDB & Mongoose)
+# LearnFlow Backend — Member 2 Deliverable (MongoDB & Mongoose)
 
-This directory contains the database layer and backend architecture developed for EduStream LMS using **MongoDB Atlas** and **Mongoose**.
+This directory contains the database layer and backend architecture developed for LearnFlow using **MongoDB Atlas** and **Mongoose**.
 
 ---
 

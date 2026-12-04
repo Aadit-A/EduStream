@@ -14,6 +14,19 @@ const NODE_ENV = process.env.NODE_ENV || "development";
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 const JWT_SECRET = process.env.JWT_SECRET || "edustream_jwt_secret_key_2026_super_secure_key_at_least_32_characters";
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
+const GMAIL_USER = process.env.GMAIL_USER || "";
+const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || "";
+const EMAIL_FROM = process.env.EMAIL_FROM || (GMAIL_USER ? `LearnFlow <${GMAIL_USER}>` : "");
+const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
+const SMTP_PORT = parseInt(process.env.SMTP_PORT, 10) || 465;
+const SMTP_SECURE = process.env.SMTP_SECURE
+  ? process.env.SMTP_SECURE === "true"
+  : SMTP_PORT === 465;
+const OTP_EXPIRY_MINUTES = parseInt(process.env.OTP_EXPIRY_MINUTES, 10) || 5;
+const OTP_RESEND_COOLDOWN_SECONDS = parseInt(process.env.OTP_RESEND_COOLDOWN_SECONDS, 10) || 60;
+const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS, 10) || 5;
+const VIDEO_STORAGE_MODE = process.env.VIDEO_STORAGE_MODE === "local" ? "local" : "gridfs";
+const MAX_VIDEO_SIZE_MB = parseInt(process.env.MAX_VIDEO_SIZE_MB, 10) || 50;
 
 // Defensive check: warn developer early if MONGO_URI is missing
 if (!MONGO_URI) {
@@ -27,4 +40,15 @@ module.exports = {
   CLIENT_ORIGIN,
   JWT_SECRET,
   JWT_EXPIRES_IN,
+  GMAIL_USER,
+  GMAIL_APP_PASSWORD,
+  EMAIL_FROM,
+  SMTP_HOST,
+  SMTP_PORT,
+  SMTP_SECURE,
+  OTP_EXPIRY_MINUTES,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  OTP_MAX_ATTEMPTS,
+  VIDEO_STORAGE_MODE,
+  MAX_VIDEO_SIZE_MB,
 };

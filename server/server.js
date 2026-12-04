@@ -8,15 +8,30 @@ const notFound = require("./middleware/notFound");
 const errorHandler = require("./middleware/errorHandler");
 // Routers
 const authRoutes = require("./routes/authRoutes");
+const adminRoutes = require("./routes/adminRoutes");
 const userRoutes = require("./routes/userRoutes");
 const courseRoutes = require("./routes/courseRoutes");
+const videoRoutes = require("./routes/videoRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
 const systemRoutes = require("./routes/systemRoutes");
 const activityLogRoutes = require("./routes/activityLogRoutes");
 const app = express();
+const allowedOrigins = String(CLIENT_ORIGIN || "")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
 // 1. Global Pre-processing Middleware Pipeline
 app.use(
   cors({
-    origin: CLIENT_ORIGIN,
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const normalizedOrigin = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes("*") || allowedOrigins.includes(normalizedOrigin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Not allowed by CORS"));
+    },
     credentials: true,
   })
 );
@@ -25,13 +40,19 @@ app.use(express.urlencoded({ extended: true }));
 app.use(requestLogger); // Node.js stream-based file & console access logger
 // 2. API Route Mounts
 app.use("/auth", authRoutes);
+app.use("/admin", adminRoutes);
 app.use("/users", userRoutes);
 app.use("/courses", courseRoutes);
+app.use("/videos", videoRoutes);
+app.use("/notifications", notificationRoutes);
 app.use("/system", systemRoutes);
 app.use("/activity-logs", activityLogRoutes);
-// Health check endpoint
+// Health check endpoints (used by Render and local probes)
 app.get("/", (req, res) => {
-  res.json({ message: "EduStream API is running", status: "active" });
+  res.json({ message: "LearnFlow API is running", status: "active" });
+});
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
 });
 // 3. Centralized Error Handling Pipeline (Must be after route definitions)
 app.use(notFound);      // Catches unmatched 404 routes
@@ -41,7 +62,7 @@ let server;
 connectDB()
   .then(() => {
     server = app.listen(PORT, () => {
-      console.log(`[SERVER] EduStream running on http://localhost:${PORT}`);
+      console.log(`[SERVER] LearnFlow running on http://localhost:${PORT}`);
     });
   })
   .catch((err) => {

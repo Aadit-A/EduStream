@@ -1,14 +1,30 @@
 const Course = require("../models/Course");
+const Enrollment = require("../models/Enrollment");
+const Video = require("../models/Video");
+const Notification = require("../models/Notification");
 const ActivityLog = require("../models/ActivityLog");
-const appEvents = require("../events/appEvents")
+const { deleteVideoFile } = require("../services/videoStorage");
+const appEvents = require("../events/appEvents");
 
-// Get all courses
-// Note: We return instructorId as an ID string (or preserve both id & details)
-// so the frontend filter `c.instructorId === currentUser.id` works seamlessly!
+// Get all courses with published video counts
 const getAllCourses = async (req, res, next) => {
   try {
-    const courses = await Course.find();
-    res.json(courses);
+    const [courses, videoCounts] = await Promise.all([
+      Course.find(),
+      Video.aggregate([
+        { $match: { isPublished: true } },
+        { $group: { _id: "$courseId", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const countMap = new Map(videoCounts.map((v) => [String(v._id), v.count]));
+    const enriched = courses.map((course) => {
+      const json = course.toJSON();
+      json.publishedVideoCount = countMap.get(String(course._id)) || 0;
+      return json;
+    });
+
+    res.json(enriched);
   } catch (error) {
     next(error);
   }
@@ -117,6 +133,11 @@ const deleteCourse = async (req, res, next) => {
       performedBy: course.instructorId,
     });
 
+    const courseVideos = await Video.find({ courseId: req.params.id });
+    await Promise.all(courseVideos.map((v) => deleteVideoFile(v)));
+    await Video.deleteMany({ courseId: req.params.id });
+    await Notification.deleteMany({ courseId: req.params.id });
+    await Enrollment.deleteMany({ courseId: req.params.id });
     await Course.findByIdAndDelete(req.params.id);
     appEvents.emit("course:deleted", { id: req.params.id, title: course.title });
 
@@ -126,4 +147,81 @@ const deleteCourse = async (req, res, next) => {
   }
 };
 
-module.exports = { getAllCourses, getCourseById, createCourse, updateCourse, deleteCourse };
+// Get enrollments for the currently authenticated student (with published video counts)
+const getMyEnrollments = async (req, res, next) => {
+  try {
+    const studentId = req.user.sub || req.user.id;
+    const [enrollments, videoCounts] = await Promise.all([
+      Enrollment.find({ studentId })
+        .populate("courseId", "title category status description")
+        .sort({ createdAt: -1 }),
+      Video.aggregate([
+        { $match: { isPublished: true } },
+        { $group: { _id: "$courseId", count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const countMap = new Map(videoCounts.map((v) => [String(v._id), v.count]));
+    const enriched = enrollments.map((enrollment) => {
+      const json = enrollment.toJSON();
+      if (json.courseId && json.courseId.id) {
+        json.courseId.publishedVideoCount = countMap.get(String(json.courseId.id)) || 0;
+      }
+      return json;
+    });
+
+    res.json(enriched);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Enroll authenticated student in a published course
+const enrollInCourse = async (req, res, next) => {
+  try {
+    const studentId = req.user.sub || req.user.id;
+    const courseId = req.params.id;
+
+    const course = await Course.findById(courseId);
+    if (!course) {
+      return res.status(404).json({ message: "Course not found." });
+    }
+    if (course.status !== "published") {
+      return res.status(400).json({ message: "Only published courses can be enrolled in." });
+    }
+
+    const existing = await Enrollment.findOne({ studentId, courseId });
+    if (existing) {
+      if (!existing.hasAccess) {
+        return res.status(403).json({
+          message: "Your access to this course has been revoked by an administrator.",
+        });
+      }
+      return res.status(409).json({ message: "You are already enrolled in this course." });
+    }
+
+    const enrollment = await Enrollment.create({
+      studentId,
+      courseId,
+      hasAccess: true,
+    });
+
+    appEvents.emit("course:enrolled", { studentId, courseId, title: course.title });
+    return res.status(201).json(enrollment);
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ message: "You are already enrolled in this course." });
+    }
+    return next(error);
+  }
+};
+
+module.exports = {
+  getAllCourses,
+  getCourseById,
+  createCourse,
+  updateCourse,
+  deleteCourse,
+  getMyEnrollments,
+  enrollInCourse,
+};

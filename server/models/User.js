@@ -23,8 +23,12 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["student", "instructor"],
+      enum: ["student", "instructor", "admin"],
       default: "student",
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
     },
   },
   {
@@ -43,9 +47,9 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-// Hash password before saving if modified
+// Hash password before saving if modified (unless already hashed from pending registration)
 userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) {
+  if (!this.isModified("password") || this.$locals?.skipPasswordHash) {
     return next();
   }
   const salt = await bcrypt.genSalt(12);

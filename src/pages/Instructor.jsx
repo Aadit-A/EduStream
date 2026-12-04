@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { apiGet, apiPost, apiPatch, apiDelete } from "../api/api.js";
+import { apiGet, apiPost, apiPatch, apiDelete, apiUpload } from "../api/api.js";
 
 const CATEGORIES = [
   "Mathematics",
@@ -36,7 +36,20 @@ export default function Instructor() {
     editMsg: "",
     publishMsg: "",
     removeMsg: "",
+    uploadMsg: "",
   });
+
+  // Video upload state
+  const [uploadCourseId, setUploadCourseId] = useState("");
+  const [videoForm, setVideoForm] = useState({
+    title: "",
+    description: "",
+    isPublished: true,
+  });
+  const [videoFile, setVideoFile] = useState(null);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [courseVideos, setCourseVideos] = useState([]);
+  const [isLoadingVideos, setIsLoadingVideos] = useState(false);
 
   const showMsg = (key, text) => {
     setMessages((prev) => ({ ...prev, [key]: text }));
@@ -184,6 +197,89 @@ export default function Instructor() {
     await fetchMyCourses();
   };
 
+  // ── VIDEO UPLOAD & MANAGEMENT ─────────────────────────────
+  const fetchCourseVideosForInstructor = useCallback(async (courseId) => {
+    if (!courseId) {
+      setCourseVideos([]);
+      return;
+    }
+    setIsLoadingVideos(true);
+    const list = await apiGet(`/videos/course/${encodeURIComponent(courseId)}`);
+    setCourseVideos(Array.isArray(list) ? list : []);
+    setIsLoadingVideos(false);
+  }, []);
+
+  const handleSelectUploadCourse = async (courseId) => {
+    setUploadCourseId(courseId);
+    await fetchCourseVideosForInstructor(courseId);
+  };
+
+  const handleUploadVideo = async (e) => {
+    e.preventDefault();
+    if (!uploadCourseId) {
+      showMsg("uploadMsg", "Please select a course first.");
+      return;
+    }
+    if (!videoForm.title.trim() || videoForm.title.trim().length < 2) {
+      showMsg("uploadMsg", "Video title must be at least 2 characters.");
+      return;
+    }
+    if (!videoFile) {
+      showMsg("uploadMsg", "Please choose a video file to upload.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("title", videoForm.title.trim());
+    formData.append("description", videoForm.description.trim());
+    formData.append("isPublished", String(videoForm.isPublished));
+    formData.append("video", videoFile);
+
+    setIsUploadingVideo(true);
+    const res = await apiUpload(`/videos/course/${encodeURIComponent(uploadCourseId)}`, formData);
+    setIsUploadingVideo(false);
+
+    if (!res || !res.video) {
+      showMsg("uploadMsg", res?.message || "Failed to upload video.");
+      return;
+    }
+
+    const notifyNote =
+      res.notifiedCount > 0
+        ? ` (${res.notifiedCount} enrolled student${res.notifiedCount === 1 ? "" : "s"} notified)`
+        : "";
+    showMsg("uploadMsg", `Video "${res.video.title}" uploaded!${notifyNote}`);
+    setVideoForm({ title: "", description: "", isPublished: true });
+    setVideoFile(null);
+    await fetchCourseVideosForInstructor(uploadCourseId);
+  };
+
+  const handleToggleVideoPublish = async (video) => {
+    const res = await apiPatch(`/videos/${video.id}`, {
+      isPublished: !video.isPublished,
+    });
+    if (!res || !res.id) {
+      showMsg("uploadMsg", res?.message || "Failed to update video status.");
+      return;
+    }
+    showMsg(
+      "uploadMsg",
+      `"${res.title}" is now ${res.isPublished ? "published" : "draft"}.`
+    );
+    await fetchCourseVideosForInstructor(uploadCourseId);
+  };
+
+  const handleDeleteVideo = async (video) => {
+    if (!window.confirm(`Delete video "${video.title}"?`)) return;
+    const ok = await apiDelete(`/videos/${video.id}`);
+    if (!ok) {
+      showMsg("uploadMsg", "Failed to delete video.");
+      return;
+    }
+    showMsg("uploadMsg", `Deleted video "${video.title}".`);
+    await fetchCourseVideosForInstructor(uploadCourseId);
+  };
+
   const draftCourses = courses.filter((c) => c.status === "draft");
   const publishedCourses = courses.filter((c) => c.status === "published");
 
@@ -221,6 +317,13 @@ export default function Instructor() {
           onClick={() => handleShowSection("publish")}
         >
           Publish Course
+        </button>
+        <button
+          type="button"
+          className={`button ${activeSection === "upload" ? "" : "secondary"}`}
+          onClick={() => handleShowSection("upload")}
+        >
+          Upload Video
         </button>
         <button
           type="button"
@@ -377,6 +480,132 @@ export default function Instructor() {
           <p id="publishMsg" className="msg">
             {messages.publishMsg}
           </p>
+        )}
+      </section>
+
+      {/* UPLOAD VIDEO SECTION */}
+      <section
+        id="uploadVideoSection"
+        className={`course-section ${activeSection === "upload" ? "" : "hidden"}`}
+      >
+        <h2>Upload Course Video</h2>
+        <p className="placeholder-text">
+          Upload a video lesson to any of your courses. Enrolled students are notified immediately when published.
+        </p>
+
+        <form onSubmit={handleUploadVideo}>
+          <div className="field-group">
+            <label htmlFor="uploadCourseSelect">Select Course</label>
+            <select
+              id="uploadCourseSelect"
+              value={uploadCourseId}
+              onChange={(e) => handleSelectUploadCourse(e.target.value)}
+            >
+              <option value="">-- Choose a course --</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title} ({c.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="videoTitle">Video Title</label>
+            <input
+              id="videoTitle"
+              type="text"
+              placeholder="e.g. Lesson 1: Introduction & Setup"
+              value={videoForm.title}
+              onChange={(e) => setVideoForm({ ...videoForm, title: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="videoDesc">Video Description (optional)</label>
+            <textarea
+              id="videoDesc"
+              placeholder="Summary of what this video covers..."
+              value={videoForm.description}
+              onChange={(e) => setVideoForm({ ...videoForm, description: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="videoFile">Video File (MP4, WebM, OGG, MOV)</label>
+            <input
+              id="videoFile"
+              type="file"
+              accept="video/mp4,video/webm,video/ogg,video/quicktime,video/*"
+              onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+            />
+          </div>
+
+          <div className="field-group" style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <input
+              id="videoPublishToggle"
+              type="checkbox"
+              checked={videoForm.isPublished}
+              onChange={(e) => setVideoForm({ ...videoForm, isPublished: e.target.checked })}
+              style={{ width: "auto" }}
+            />
+            <label htmlFor="videoPublishToggle" style={{ margin: 0 }}>
+              Publish immediately and notify enrolled students
+            </label>
+          </div>
+
+          <button type="submit" className="button" disabled={isUploadingVideo}>
+            {isUploadingVideo ? "Uploading Video..." : "Upload Video"}
+          </button>
+        </form>
+
+        {messages.uploadMsg && (
+          <p id="uploadMsg" className="msg">
+            {messages.uploadMsg}
+          </p>
+        )}
+
+        {uploadCourseId && (
+          <div style={{ marginTop: "1.75rem" }}>
+            <h3>Uploaded Videos for Selected Course</h3>
+            {isLoadingVideos ? (
+              <p className="placeholder-text">Loading videos...</p>
+            ) : courseVideos.length === 0 ? (
+              <p className="placeholder-text">No videos uploaded for this course yet.</p>
+            ) : (
+              <div className="course-list">
+                {courseVideos.map((v) => (
+                  <div key={v.id} className="publish-item">
+                    <div>
+                      <span>{v.title}</span>{" "}
+                      <span
+                        className={`badge ${v.isPublished ? "badge-published" : "badge-draft"}`}
+                        style={{ marginLeft: "0.5rem" }}
+                      >
+                        {v.isPublished ? "Published" : "Draft"}
+                      </span>
+                    </div>
+                    <div className="admin-row-actions">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => handleToggleVideoPublish(v)}
+                      >
+                        {v.isPublished ? "Unpublish" : "Publish"}
+                      </button>
+                      <button
+                        type="button"
+                        className="button danger-btn"
+                        onClick={() => handleDeleteVideo(v)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </section>
 

@@ -1,9 +1,11 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
+import OtpVerificationForm from "../components/OtpVerificationForm.jsx";
 
 export default function Register() {
-  const { register } = useAuth();
+  const { register, verifyOtp, resendOtp } = useAuth();
+  const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
     name: "",
@@ -19,7 +21,7 @@ export default function Register() {
     role: "",
   });
 
-  const [successRole, setSuccessRole] = useState(null);
+  const [otpChallenge, setOtpChallenge] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validateEmailFormat = (emailValue) => {
@@ -44,8 +46,8 @@ export default function Register() {
       isValid = false;
     }
 
-    if (!data.password) {
-      newErrors.password = "Password is required.";
+    if (!data.password || data.password.length < 6) {
+      newErrors.password = "Password must be at least 6 characters.";
       isValid = false;
     }
 
@@ -68,7 +70,6 @@ export default function Register() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setSuccessRole(null);
 
     const isValid = validateRegistrationForm(formData);
     if (!isValid) return;
@@ -82,107 +83,121 @@ export default function Register() {
       return;
     }
 
-    setSuccessRole(result.user.role);
-    setFormData({
-      name: "",
-      email: "",
-      password: "",
-      role: "",
-    });
+    if (result.requiresOtp) {
+      setOtpChallenge({
+        email: result.email,
+        purpose: result.purpose || "register",
+      });
+    }
+  };
+
+  const handleVerifyOtp = async (email, otp, purpose) => {
+    const result = await verifyOtp(email, otp, purpose);
+    if (result.success && result.user) {
+      if (result.user.role === "admin") {
+        navigate("/admin");
+      } else if (result.user.role === "instructor") {
+        navigate("/instructor");
+      } else {
+        navigate("/");
+      }
+    }
+    return result;
   };
 
   return (
     <main className="page-shell">
       <section className="form-card">
-        <p className="eyebrow">Create an account</p>
-        <h1>Register</h1>
+        <p className="eyebrow">
+          {otpChallenge ? "Email verification" : "Create an account"}
+        </p>
+        <h1>{otpChallenge ? "Verify Your Email" : "Register"}</h1>
 
-        <form id="registerForm" noValidate onSubmit={handleSubmit}>
-          <div className="field-group">
-            <label htmlFor="name">Name</label>
-            <input
-              id="name"
-              name="name"
-              type="text"
-              placeholder="Full name"
-              value={formData.name}
-              onChange={handleChange}
-              aria-invalid={Boolean(errors.name)}
-            />
-            <p className={`field-error ${errors.name ? "has-error" : ""}`} id="nameError">
-              {errors.name}
-            </p>
-          </div>
+        {otpChallenge ? (
+          <OtpVerificationForm
+            email={otpChallenge.email}
+            purpose={otpChallenge.purpose}
+            onVerify={handleVerifyOtp}
+            onResend={resendOtp}
+            onBack={() => setOtpChallenge(null)}
+          />
+        ) : (
+          <form id="registerForm" noValidate onSubmit={handleSubmit}>
+            <div className="field-group">
+              <label htmlFor="name">Name</label>
+              <input
+                id="name"
+                name="name"
+                type="text"
+                placeholder="Full name"
+                value={formData.name}
+                onChange={handleChange}
+                aria-invalid={Boolean(errors.name)}
+              />
+              <p className={`field-error ${errors.name ? "has-error" : ""}`} id="nameError">
+                {errors.name}
+              </p>
+            </div>
 
-          <div className="field-group">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              placeholder="you@example.com"
-              value={formData.email}
-              onChange={handleChange}
-              aria-invalid={Boolean(errors.email)}
-            />
-            <p className={`field-error ${errors.email ? "has-error" : ""}`} id="emailError">
-              {errors.email}
-            </p>
-          </div>
+            <div className="field-group">
+              <label htmlFor="email">Email</label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                placeholder="you@example.com"
+                value={formData.email}
+                onChange={handleChange}
+                aria-invalid={Boolean(errors.email)}
+              />
+              <p className={`field-error ${errors.email ? "has-error" : ""}`} id="emailError">
+                {errors.email}
+              </p>
+            </div>
 
-          <div className="field-group">
-            <label htmlFor="password">Password</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              placeholder="Password"
-              value={formData.password}
-              onChange={handleChange}
-              aria-invalid={Boolean(errors.password)}
-            />
-            <p className={`field-error ${errors.password ? "has-error" : ""}`} id="passwordError">
-              {errors.password}
-            </p>
-          </div>
+            <div className="field-group">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                placeholder="Password (min. 6 characters)"
+                value={formData.password}
+                onChange={handleChange}
+                aria-invalid={Boolean(errors.password)}
+              />
+              <p className={`field-error ${errors.password ? "has-error" : ""}`} id="passwordError">
+                {errors.password}
+              </p>
+            </div>
 
-          <div className="field-group">
-            <label htmlFor="role">Role</label>
-            <select
-              id="role"
-              name="role"
-              value={formData.role}
-              onChange={handleChange}
-              aria-invalid={Boolean(errors.role)}
+            <div className="field-group">
+              <label htmlFor="role">Role</label>
+              <select
+                id="role"
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+                aria-invalid={Boolean(errors.role)}
+              >
+                <option value="">Select a role</option>
+                <option value="instructor">Instructor</option>
+                <option value="student">Student</option>
+              </select>
+              <p className={`field-error ${errors.role ? "has-error" : ""}`} id="roleError">
+                {errors.role}
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              className="button primary wide-button"
+              disabled={isSubmitting}
             >
-              <option value="">Select a role</option>
-              <option value="instructor">Instructor</option>
-              <option value="student">Student</option>
-            </select>
-            <p className={`field-error ${errors.role ? "has-error" : ""}`} id="roleError">
-              {errors.role}
-            </p>
-          </div>
-
-          <button
-            type="submit"
-            className="button primary wide-button"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? "Registering..." : "Register"}
-          </button>
-        </form>
-
-        <div
-          id="successMessage"
-          className={`success-message ${successRole ? "" : "hidden"}`}
-          aria-live="polite"
-        >
-          <p>Registration successful for {successRole}.</p>
-          <Link to="/login" className="button secondary" style={{ textDecoration: "none", display: "inline-block" }}>
-            Go to Login
-          </Link>
-        </div>
+              {isSubmitting ? "Sending OTP..." : "Register"}
+            </button>
+          </form>
+        )}
 
         <p style={{ marginTop: "1.5rem", textAlign: "center", fontSize: "0.9rem", color: "var(--text-soft)" }}>
           Already have an account?{" "}

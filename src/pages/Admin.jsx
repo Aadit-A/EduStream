@@ -1,0 +1,879 @@
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useAuth } from "../context/AuthContext.jsx";
+import { apiGet, apiPost, apiPatch, apiDelete } from "../api/api.js";
+
+const ROLES = ["student", "instructor", "admin"];
+const CATEGORIES = [
+  "Mathematics",
+  "Science",
+  "English Language",
+  "History",
+  "Geography",
+  "Computer Science",
+  "Physics",
+  "Chemistry",
+  "Biology",
+  "Economics",
+];
+
+export default function Admin() {
+  const { currentUser } = useAuth();
+  const [users, setUsers] = useState([]);
+  const [draftEdits, setDraftEdits] = useState({});
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [feedback, setFeedback] = useState({ type: "", text: "" });
+
+  // Per-instructor course management state
+  const [selectedInstructor, setSelectedInstructor] = useState(null);
+  const [instructorCourses, setInstructorCourses] = useState([]);
+  const [courseFilter, setCourseFilter] = useState("published");
+  const [isLoadingCourses, setIsLoadingCourses] = useState(false);
+  const [courseForm, setCourseForm] = useState({
+    title: "",
+    category: "",
+    description: "",
+    status: "published",
+  });
+  const [courseFeedback, setCourseFeedback] = useState({ type: "", text: "" });
+  const [isSubmittingCourse, setIsSubmittingCourse] = useState(false);
+  const coursePanelRef = useRef(null);
+
+  // Student enrollment & course access state
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [showAllEnrollments, setShowAllEnrollments] = useState(false);
+  const [enrollments, setEnrollments] = useState([]);
+  const [publishedCourses, setPublishedCourses] = useState([]);
+  const [selectedCourseToGrant, setSelectedCourseToGrant] = useState("");
+  const [isLoadingEnrollments, setIsLoadingEnrollments] = useState(false);
+  const [enrollmentFeedback, setEnrollmentFeedback] = useState({ type: "", text: "" });
+  const enrollmentPanelRef = useRef(null);
+
+  const showFeedback = (type, text) => {
+    setFeedback({ type, text });
+    setTimeout(() => {
+      setFeedback({ type: "", text: "" });
+    }, 3500);
+  };
+
+  const showCourseFeedback = (type, text) => {
+    setCourseFeedback({ type, text });
+    setTimeout(() => {
+      setCourseFeedback({ type: "", text: "" });
+    }, 3500);
+  };
+
+  const showEnrollmentFeedback = (type, text) => {
+    setEnrollmentFeedback({ type, text });
+    setTimeout(() => {
+      setEnrollmentFeedback({ type: "", text: "" });
+    }, 3500);
+  };
+
+  const fetchUsers = useCallback(async () => {
+    setIsLoading(true);
+    const data = await apiGet("/admin/users");
+    const list = Array.isArray(data) ? data : [];
+    setUsers(list);
+
+    const initialDrafts = {};
+    list.forEach((u) => {
+      initialDrafts[u.id] = {
+        name: u.name || "",
+        role: u.role || "student",
+        isVerified: u.isVerified !== false,
+      };
+    });
+    setDraftEdits(initialDrafts);
+    setIsLoading(false);
+  }, []);
+
+  const fetchPublishedCourses = useCallback(async () => {
+    const allCourses = await apiGet("/courses");
+    const published = (Array.isArray(allCourses) ? allCourses : []).filter(
+      (c) => c && c.status === "published"
+    );
+    setPublishedCourses(published);
+  }, []);
+
+  const fetchInstructorCourses = useCallback(async (instructorId, statusFilter = "published") => {
+    if (!instructorId) return;
+    setIsLoadingCourses(true);
+    const query = statusFilter === "all" ? "" : `?status=${statusFilter}`;
+    const data = await apiGet(`/admin/instructors/${instructorId}/courses${query}`);
+    setInstructorCourses(Array.isArray(data) ? data : []);
+    setIsLoadingCourses(false);
+  }, []);
+
+  const fetchEnrollments = useCallback(async (studentId = null) => {
+    setIsLoadingEnrollments(true);
+    const path = studentId
+      ? `/admin/students/${studentId}/enrollments`
+      : "/admin/enrollments";
+    const data = await apiGet(path);
+    setEnrollments(Array.isArray(data) ? data : []);
+    setIsLoadingEnrollments(false);
+  }, []);
+
+  useEffect(() => {
+    if (currentUser?.role === "admin") {
+      fetchUsers();
+      fetchPublishedCourses();
+    }
+  }, [currentUser, fetchUsers, fetchPublishedCourses]);
+
+  const handleDraftChange = (userId, field, value) => {
+    setDraftEdits((prev) => ({
+      ...prev,
+      [userId]: {
+        ...prev[userId],
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleSaveUser = async (userId) => {
+    const draft = draftEdits[userId];
+    if (!draft) return;
+
+    if (!draft.name.trim() || draft.name.trim().length < 2) {
+      showFeedback("error", "Name must be at least 2 characters.");
+      return;
+    }
+
+    setBusyId(userId);
+    const result = await apiPatch(`/admin/users/${userId}`, {
+      name: draft.name.trim(),
+      role: draft.role,
+      isVerified: Boolean(draft.isVerified),
+    });
+    setBusyId(null);
+
+    if (!result || !result.user) {
+      showFeedback("error", result?.message || "Failed to update account.");
+      return;
+    }
+
+    showFeedback("success", result.message || "Account updated.");
+    if (selectedInstructor?.id === userId && draft.role !== "instructor") {
+      setSelectedInstructor(null);
+      setInstructorCourses([]);
+    }
+    if (selectedStudent?.id === userId && draft.role !== "student") {
+      setSelectedStudent(null);
+      setEnrollments([]);
+    }
+    await fetchUsers();
+  };
+
+  const handleDeleteUser = async (user) => {
+    if (String(user.id) === String(currentUser?.id)) {
+      showFeedback("error", "You cannot delete your own admin account.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Are you sure you want to permanently delete "${user.name}" (${user.email})?`
+    );
+    if (!confirmed) return;
+
+    setBusyId(user.id);
+    const ok = await apiDelete(`/admin/users/${user.id}`);
+    setBusyId(null);
+
+    if (!ok) {
+      showFeedback("error", "Failed to delete account.");
+      return;
+    }
+
+    if (selectedInstructor?.id === user.id) {
+      setSelectedInstructor(null);
+      setInstructorCourses([]);
+    }
+    if (selectedStudent?.id === user.id) {
+      setSelectedStudent(null);
+      setEnrollments([]);
+    }
+
+    showFeedback("success", `Deleted account ${user.email}.`);
+    await fetchUsers();
+  };
+
+  const handleOpenInstructorCourses = async (instructor) => {
+    setSelectedInstructor(instructor);
+    setCourseFilter("published");
+    setCourseFeedback({ type: "", text: "" });
+    await fetchInstructorCourses(instructor.id, "published");
+    setTimeout(() => {
+      coursePanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  const handleCourseFilterChange = async (nextFilter) => {
+    setCourseFilter(nextFilter);
+    if (selectedInstructor) {
+      await fetchInstructorCourses(selectedInstructor.id, nextFilter);
+    }
+  };
+
+  const handleAddCourseForInstructor = async (e) => {
+    e.preventDefault();
+    if (!selectedInstructor) return;
+
+    const title = courseForm.title.trim();
+    const category = courseForm.category.trim();
+    const description = courseForm.description.trim();
+
+    if (title.length < 3 || !category) {
+      showCourseFeedback("error", "Course title (min 3 chars) and category are required.");
+      return;
+    }
+
+    setIsSubmittingCourse(true);
+    const created = await apiPost(`/admin/instructors/${selectedInstructor.id}/courses`, {
+      title,
+      category,
+      description,
+      status: courseForm.status,
+    });
+    setIsSubmittingCourse(false);
+
+    if (!created || !created.id) {
+      showCourseFeedback("error", created?.message || "Failed to add course.");
+      return;
+    }
+
+    setCourseForm({ title: "", category: "", description: "", status: "published" });
+    showCourseFeedback("success", `Added "${created.title}" (${created.status}) for ${selectedInstructor.name}.`);
+    await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    await fetchPublishedCourses();
+  };
+
+  const handleDeleteInstructorCourse = async (course) => {
+    if (!selectedInstructor) return;
+    const confirmed = window.confirm(`Delete course "${course.title}"?`);
+    if (!confirmed) return;
+
+    const ok = await apiDelete(`/admin/courses/${course.id}`);
+    if (!ok) {
+      showCourseFeedback("error", "Failed to delete course.");
+      return;
+    }
+
+    showCourseFeedback("success", `Deleted "${course.title}".`);
+    await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    await fetchPublishedCourses();
+  };
+
+  const handleOpenStudentEnrollments = async (student) => {
+    setSelectedStudent(student);
+    setShowAllEnrollments(false);
+    setSelectedCourseToGrant("");
+    setEnrollmentFeedback({ type: "", text: "" });
+    await fetchEnrollments(student.id);
+    setTimeout(() => {
+      enrollmentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  const handleOpenAllEnrollments = async () => {
+    setSelectedStudent(null);
+    setShowAllEnrollments(true);
+    setEnrollmentFeedback({ type: "", text: "" });
+    await fetchEnrollments(null);
+    setTimeout(() => {
+      enrollmentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  const handleGrantStudentCourse = async (e) => {
+    e.preventDefault();
+    if (!selectedStudent || !selectedCourseToGrant) {
+      showEnrollmentFeedback("error", "Please select a course to grant access.");
+      return;
+    }
+
+    const res = await apiPost(`/admin/students/${selectedStudent.id}/enrollments`, {
+      courseId: selectedCourseToGrant,
+      hasAccess: true,
+    });
+
+    if (!res || !res.id) {
+      showEnrollmentFeedback("error", res?.message || "Failed to grant course access.");
+      return;
+    }
+
+    setSelectedCourseToGrant("");
+    showEnrollmentFeedback("success", `Granted course access to ${selectedStudent.name}.`);
+    await fetchEnrollments(selectedStudent.id);
+  };
+
+  const handleToggleAccess = async (enrollment) => {
+    const nextAccess = !enrollment.hasAccess;
+    const res = await apiPatch(`/admin/enrollments/${enrollment.id}`, {
+      hasAccess: nextAccess,
+    });
+
+    if (!res || !res.enrollment) {
+      showEnrollmentFeedback("error", res?.message || "Failed to update course access.");
+      return;
+    }
+
+    showEnrollmentFeedback("success", res.message || "Course access updated.");
+    await fetchEnrollments(selectedStudent ? selectedStudent.id : null);
+  };
+
+  const handleDeleteEnrollment = async (enrollment) => {
+    const courseTitle = enrollment.courseId?.title || "this course";
+    const confirmed = window.confirm(`Remove enrollment for "${courseTitle}"?`);
+    if (!confirmed) return;
+
+    const ok = await apiDelete(`/admin/enrollments/${enrollment.id}`);
+    if (!ok) {
+      showEnrollmentFeedback("error", "Failed to remove enrollment.");
+      return;
+    }
+
+    showEnrollmentFeedback("success", "Enrollment removed.");
+    await fetchEnrollments(selectedStudent ? selectedStudent.id : null);
+  };
+
+  const filteredUsers = users.filter((u) => {
+    if (roleFilter !== "all" && u.role !== roleFilter) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      const nameMatch = (u.name || "").toLowerCase().includes(q);
+      const emailMatch = (u.email || "").toLowerCase().includes(q);
+      if (!nameMatch && !emailMatch) return false;
+    }
+    return true;
+  });
+
+  const stats = {
+    total: users.length,
+    students: users.filter((u) => u.role === "student").length,
+    instructors: users.filter((u) => u.role === "instructor").length,
+    admins: users.filter((u) => u.role === "admin").length,
+  };
+
+  return (
+    <main className="page-shell" style={{ maxWidth: "1240px" }}>
+      <div className="page-hero">
+        <p className="eyebrow">Administration</p>
+        <h1>Admin Account Panel</h1>
+        <p className="placeholder-text">
+          View, filter, update roles, manage instructor published courses, and control student course access on LearnFlow.
+        </p>
+      </div>
+
+      <section className="admin-stats-grid" aria-label="Account summary">
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Total Accounts</span>
+          <strong className="admin-stat-value">{stats.total}</strong>
+        </div>
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Students</span>
+          <strong className="admin-stat-value">{stats.students}</strong>
+        </div>
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Instructors</span>
+          <strong className="admin-stat-value">{stats.instructors}</strong>
+        </div>
+        <div className="admin-stat-card">
+          <span className="admin-stat-label">Admins</span>
+          <strong className="admin-stat-value">{stats.admins}</strong>
+        </div>
+      </section>
+
+      <section className="panel-card" style={{ marginTop: "1.5rem" }}>
+        <div className="admin-toolbar">
+          <input
+            type="search"
+            placeholder="Search by name or email..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search accounts"
+          />
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            aria-label="Filter by role"
+          >
+            <option value="all">All Roles</option>
+            <option value="student">Students</option>
+            <option value="instructor">Instructors</option>
+            <option value="admin">Admins</option>
+          </select>
+          <div className="admin-row-actions">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={handleOpenAllEnrollments}
+            >
+              All Enrollments
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={fetchUsers}
+              disabled={isLoading}
+            >
+              {isLoading ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
+        </div>
+
+        {feedback.text && (
+          <div
+            className={feedback.type === "error" ? "error-banner" : "success-message"}
+            style={{ marginTop: "1rem", marginBottom: "1rem" }}
+            role="status"
+          >
+            <p style={{ margin: 0 }}>{feedback.text}</p>
+          </div>
+        )}
+
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Verified</th>
+                <th className="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading && users.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="placeholder-text">
+                    Loading accounts...
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="placeholder-text">
+                    No matching accounts found.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((user) => {
+                  const isSelf = String(user.id) === String(currentUser?.id);
+                  const draft = draftEdits[user.id] || {
+                    name: user.name,
+                    role: user.role,
+                    isVerified: user.isVerified !== false,
+                  };
+                  const isDirty =
+                    draft.name !== user.name ||
+                    draft.role !== user.role ||
+                    Boolean(draft.isVerified) !== (user.isVerified !== false);
+
+                  return (
+                    <tr key={user.id}>
+                      <td>
+                        <input
+                          type="text"
+                          value={draft.name}
+                          onChange={(e) => handleDraftChange(user.id, "name", e.target.value)}
+                          aria-label={`Name for ${user.email}`}
+                        />
+                      </td>
+                      <td>
+                        <span>{user.email}</span>
+                        {isSelf && (
+                          <span className="badge badge-published" style={{ marginLeft: "0.5rem" }}>
+                            You
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <select
+                          value={draft.role}
+                          disabled={isSelf}
+                          onChange={(e) => handleDraftChange(user.id, "role", e.target.value)}
+                          aria-label={`Role for ${user.email}`}
+                        >
+                          {ROLES.map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <select
+                          value={draft.isVerified ? "true" : "false"}
+                          disabled={isSelf}
+                          onChange={(e) =>
+                            handleDraftChange(user.id, "isVerified", e.target.value === "true")
+                          }
+                          aria-label={`Verification status for ${user.email}`}
+                        >
+                          <option value="true">Verified</option>
+                          <option value="false">Unverified</option>
+                        </select>
+                      </td>
+                      <td>
+                        <div className="admin-row-actions">
+                          {user.role === "instructor" && (
+                            <button
+                              type="button"
+                              className="button secondary admin-role-btn"
+                              onClick={() => handleOpenInstructorCourses(user)}
+                            >
+                              Published Courses
+                            </button>
+                          )}
+                          {user.role === "student" && (
+                            <button
+                              type="button"
+                              className="button secondary admin-role-btn"
+                              onClick={() => handleOpenStudentEnrollments(user)}
+                            >
+                              Enrollments
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="button"
+                            disabled={!isDirty || busyId === user.id}
+                            onClick={() => handleSaveUser(user.id)}
+                          >
+                            {busyId === user.id ? "Saving..." : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            className="button danger-btn"
+                            disabled={isSelf || busyId === user.id}
+                            onClick={() => handleDeleteUser(user)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {selectedInstructor && (
+        <section
+          ref={coursePanelRef}
+          className="panel-card"
+          style={{ marginTop: "2rem" }}
+          aria-label={`Courses for ${selectedInstructor.name}`}
+        >
+          <div className="admin-course-header">
+            <div>
+              <p className="eyebrow">Instructor Courses</p>
+              <h2 style={{ margin: 0 }}>
+                {selectedInstructor.name}{" "}
+                <span className="placeholder-text" style={{ fontSize: "0.95rem", fontWeight: 500 }}>
+                  ({selectedInstructor.email})
+                </span>
+              </h2>
+            </div>
+            <div className="admin-row-actions">
+              <button
+                type="button"
+                className={`button ${courseFilter === "published" ? "" : "secondary"}`}
+                onClick={() => handleCourseFilterChange("published")}
+              >
+                Published Only
+              </button>
+              <button
+                type="button"
+                className={`button ${courseFilter === "all" ? "" : "secondary"}`}
+                onClick={() => handleCourseFilterChange("all")}
+              >
+                All Courses
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setSelectedInstructor(null);
+                  setInstructorCourses([]);
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {courseFeedback.text && (
+            <div
+              className={courseFeedback.type === "error" ? "error-banner" : "success-message"}
+              style={{ marginTop: "1rem" }}
+              role="status"
+            >
+              <p style={{ margin: 0 }}>{courseFeedback.text}</p>
+            </div>
+          )}
+
+          <form className="admin-course-form" onSubmit={handleAddCourseForInstructor}>
+            <h3>Add Course for {selectedInstructor.name}</h3>
+            <div className="admin-course-form-grid">
+              <div className="field-group">
+                <label htmlFor="adminCourseTitle">Course Title</label>
+                <input
+                  id="adminCourseTitle"
+                  type="text"
+                  placeholder="e.g. Advanced Algorithms"
+                  value={courseForm.title}
+                  onChange={(e) => setCourseForm((prev) => ({ ...prev, title: e.target.value }))}
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="adminCourseCategory">Category</label>
+                <select
+                  id="adminCourseCategory"
+                  value={courseForm.category}
+                  onChange={(e) => setCourseForm((prev) => ({ ...prev, category: e.target.value }))}
+                >
+                  <option value="">Select category</option>
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field-group">
+                <label htmlFor="adminCourseStatus">Status</label>
+                <select
+                  id="adminCourseStatus"
+                  value={courseForm.status}
+                  onChange={(e) => setCourseForm((prev) => ({ ...prev, status: e.target.value }))}
+                >
+                  <option value="published">Published</option>
+                  <option value="draft">Draft</option>
+                </select>
+              </div>
+            </div>
+            <div className="field-group">
+              <label htmlFor="adminCourseDesc">Description</label>
+              <textarea
+                id="adminCourseDesc"
+                placeholder="Course description..."
+                value={courseForm.description}
+                onChange={(e) => setCourseForm((prev) => ({ ...prev, description: e.target.value }))}
+              />
+            </div>
+            <button type="submit" className="button" disabled={isSubmittingCourse}>
+              {isSubmittingCourse ? "Adding Course..." : "Add Course"}
+            </button>
+          </form>
+
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Category</th>
+                  <th>Status</th>
+                  <th>Description</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoadingCourses ? (
+                  <tr>
+                    <td colSpan={5} className="placeholder-text">
+                      Loading instructor courses...
+                    </td>
+                  </tr>
+                ) : instructorCourses.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="placeholder-text">
+                      No {courseFilter === "published" ? "published " : ""}courses found for this instructor.
+                    </td>
+                  </tr>
+                ) : (
+                  instructorCourses.map((course) => (
+                    <tr key={course.id}>
+                      <td>
+                        <strong>{course.title}</strong>
+                      </td>
+                      <td>{course.category}</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            course.status === "published" ? "badge-published" : "badge-draft"
+                          }`}
+                        >
+                          {course.status}
+                        </span>
+                      </td>
+                      <td>{course.description || "—"}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="button danger-btn"
+                          style={{ padding: "0.45rem 0.85rem", fontSize: "0.85rem" }}
+                          onClick={() => handleDeleteInstructorCourse(course)}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {(selectedStudent || showAllEnrollments) && (
+        <section
+          ref={enrollmentPanelRef}
+          className="panel-card"
+          style={{ marginTop: "2rem" }}
+          aria-label="Student Enrollments and Course Access"
+        >
+          <div className="admin-course-header">
+            <div>
+              <p className="eyebrow">Course Access Control</p>
+              <h2 style={{ margin: 0 }}>
+                {selectedStudent
+                  ? `Enrollments: ${selectedStudent.name} (${selectedStudent.email})`
+                  : "All Student Enrollments"}
+              </h2>
+            </div>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                setSelectedStudent(null);
+                setShowAllEnrollments(false);
+                setEnrollments([]);
+              }}
+            >
+              Close
+            </button>
+          </div>
+
+          {enrollmentFeedback.text && (
+            <div
+              className={enrollmentFeedback.type === "error" ? "error-banner" : "success-message"}
+              style={{ marginTop: "1rem" }}
+              role="status"
+            >
+              <p style={{ margin: 0 }}>{enrollmentFeedback.text}</p>
+            </div>
+          )}
+
+          {selectedStudent && (
+            <form className="admin-course-form" onSubmit={handleGrantStudentCourse}>
+              <h3>Grant Course Access to {selectedStudent.name}</h3>
+              <div className="admin-toolbar" style={{ gridTemplateColumns: "1fr auto" }}>
+                <select
+                  value={selectedCourseToGrant}
+                  onChange={(e) => setSelectedCourseToGrant(e.target.value)}
+                  aria-label="Select course to grant access"
+                >
+                  <option value="">Select a published course...</option>
+                  {publishedCourses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.title} ({c.category})
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="button">
+                  Grant Access
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  {!selectedStudent && <th>Student</th>}
+                  <th>Course</th>
+                  <th>Category</th>
+                  <th>Course Access</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoadingEnrollments ? (
+                  <tr>
+                    <td colSpan={selectedStudent ? 4 : 5} className="placeholder-text">
+                      Loading enrollments...
+                    </td>
+                  </tr>
+                ) : enrollments.length === 0 ? (
+                  <tr>
+                    <td colSpan={selectedStudent ? 4 : 5} className="placeholder-text">
+                      No enrollments found.
+                    </td>
+                  </tr>
+                ) : (
+                  enrollments.map((enrollment) => {
+                    const studentInfo = enrollment.studentId;
+                    const courseInfo = enrollment.courseId;
+                    return (
+                      <tr key={enrollment.id}>
+                        {!selectedStudent && (
+                          <td>
+                            <strong>{studentInfo?.name || "Unknown"}</strong>
+                            <br />
+                            <span className="placeholder-text" style={{ fontSize: "0.82rem" }}>
+                              {studentInfo?.email || ""}
+                            </span>
+                          </td>
+                        )}
+                        <td>
+                          <strong>{courseInfo?.title || "Deleted Course"}</strong>
+                        </td>
+                        <td>{courseInfo?.category || "—"}</td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              enrollment.hasAccess ? "badge-published" : "badge-draft"
+                            }`}
+                          >
+                            {enrollment.hasAccess ? "Active" : "Revoked"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className="button secondary"
+                              onClick={() => handleToggleAccess(enrollment)}
+                            >
+                              {enrollment.hasAccess ? "Revoke Access" : "Grant Access"}
+                            </button>
+                            <button
+                              type="button"
+                              className="button danger-btn"
+                              onClick={() => handleDeleteEnrollment(enrollment)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
