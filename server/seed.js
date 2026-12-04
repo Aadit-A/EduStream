@@ -17,15 +17,8 @@ const seedDatabase = async () => {
     await Course.deleteMany({});
     await ActivityLog.deleteMany({});
 
-    // 1. Create demo users (1 admin, 1 instructor, 1 student)
+    // 1. Create demo users (1 instructor, 1 student)
     console.log("Seeding users...");
-    const admin = await User.create({
-      name: "LearnFlow Admin",
-      email: process.env.ADMIN_EMAIL || "admin@learnflow.io",
-      password: process.env.ADMIN_PASSWORD || "ChangeMeAdmin123!",
-      role: "admin",
-      isVerified: true,
-    });
 
     const instructor = await User.create({
       name: "Prof. Alan Turing",
@@ -43,7 +36,6 @@ const seedDatabase = async () => {
       isVerified: true,
     });
 
-    console.log(`Created Admin: ${admin.name} (${admin.email})`);
     console.log(`Created Instructor: ${instructor.name} (${instructor.email})`);
     console.log(`Created Student: ${student.name} (${student.email})`);
 
