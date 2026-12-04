@@ -1,4 +1,4 @@
-const { MONGO_URI, ADMIN_EMAIL, ADMIN_PASSWORD } = require("./config/env");
+const { MONGO_URI } = require("./config/env");
 const mongoose = require("mongoose");
 const User = require("./models/User");
 const Course = require("./models/Course");
@@ -17,20 +17,8 @@ const seedDatabase = async () => {
     await Course.deleteMany({});
     await ActivityLog.deleteMany({});
 
-    // 1. Create demo users (1 optional env-configured admin, 1 instructor, 1 student)
+    // 1. Create demo users (1 instructor, 1 student)
     console.log("Seeding users...");
-    let admin = null;
-    if (ADMIN_EMAIL && ADMIN_PASSWORD) {
-      admin = await User.create({
-        name: "LearnFlow Admin",
-        email: ADMIN_EMAIL.trim().toLowerCase(),
-        password: ADMIN_PASSWORD,
-        role: "admin",
-        isVerified: true,
-      });
-    } else {
-      console.log("Skipping admin seed (ADMIN_EMAIL / ADMIN_PASSWORD not set in server/.env).");
-    }
 
     const instructor = await User.create({
       name: "Prof. Alan Turing",
@@ -48,9 +36,6 @@ const seedDatabase = async () => {
       isVerified: true,
     });
 
-    if (admin) {
-      console.log(`Created Admin: ${admin.name} (${admin.email})`);
-    }
     console.log(`Created Instructor: ${instructor.name} (${instructor.email})`);
     console.log(`Created Student: ${student.name} (${student.email})`);
 

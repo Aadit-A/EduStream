@@ -37,10 +37,6 @@ services:
         value: gridfs
       - key: MAX_VIDEO_SIZE_MB
         value: "50"
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
 
   - type: web
     name: learnflow-web
