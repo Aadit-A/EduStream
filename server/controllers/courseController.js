@@ -7,10 +7,25 @@ const ActivityLog = require("../models/ActivityLog");
 const { deleteVideoFile } = require("../services/videoStorage");
 const { notifyStudentsOfNewCourse } = require("../services/notificationService");
 const appEvents = require("../events/appEvents");
+const {
+  readCatalogCache,
+  writeCatalogCache,
+  invalidateCatalogCache,
+} = require("../services/catalogCache");
 
 // Get all courses with published video counts, visibility filtering, and search/category filters
 const getAllCourses = async (req, res, next) => {
   try {
+    const canCache =
+    !req.user &&
+    !req.get("authorization") &&
+    Object.keys(req.query).length === 0;
+
+  const cached = canCache ? await readCatalogCache() : null;
+
+  if (cached?.courses != null) {
+    return res.set("X-Catalog-Cache", "HIT").json(cached.courses);
+  }
     const query = {};
     const role = req.user?.role;
     const userId = req.user?.sub || req.user?.id;
@@ -52,7 +67,13 @@ const getAllCourses = async (req, res, next) => {
       return json;
     });
 
-    res.json(enriched);
+    if (cached) {
+      await writeCatalogCache(cached.key, enriched);
+    }
+
+    return res
+      .set("X-Catalog-Cache", cached ? "MISS" : "BYPASS")
+      .json(enriched);
   } catch (error) {
     next(error);
   }
@@ -86,7 +107,7 @@ const createCourse = async (req, res, next) => {
       description,
       status: status || "draft",
     });
-    
+    await invalidateCatalogCache();
     // Log the course creation in ActivityLog
     await ActivityLog.create({
       action: "COURSE_CREATED",
@@ -122,6 +143,7 @@ const updateCourse = async (req, res, next) => {
       new: true,
       runValidators: true,
     });
+    await invalidateCatalogCache();
 
     // Record audit log
     if (isPublishing) {
@@ -171,6 +193,7 @@ const deleteCourse = async (req, res, next) => {
     await Notification.deleteMany({ courseId: req.params.id });
     await Enrollment.deleteMany({ courseId: req.params.id });
     await Course.findByIdAndDelete(req.params.id);
+    await invalidateCatalogCache();
     appEvents.emit("course:deleted", { id: req.params.id, title: course.title });
 
     res.json({ message: "Course deleted successfully" });

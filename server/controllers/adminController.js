@@ -8,6 +8,7 @@ const ActivityLog = require("../models/ActivityLog");
 const { deleteVideoFile } = require("../services/videoStorage");
 const appEvents = require("../events/appEvents");
 const { sanitizeUser } = require("../utils/jwt");
+const { invalidateCatalogCache } = require("../services/catalogCache");
 
 const ALLOWED_ROLES = ["student", "instructor", "admin"];
 const COURSE_STATUSES = ["draft", "published"];
@@ -191,6 +192,7 @@ const createCourseForInstructor = async (req, res, next) => {
       description: typeof description === "string" ? description.trim() : "",
       status: assignedStatus,
     });
+    await invalidateCatalogCache();
 
     await ActivityLog.create({
       action: "COURSE_CREATED",
@@ -243,6 +245,7 @@ const deleteCourseAsAdmin = async (req, res, next) => {
     await Notification.deleteMany({ courseId });
     await Enrollment.deleteMany({ courseId });
     await Course.findByIdAndDelete(courseId);
+    await invalidateCatalogCache();
     appEvents.emit("course:deleted", { id: courseId, title: course.title });
 
     return res.json({ message: "Course deleted successfully.", id: courseId });
