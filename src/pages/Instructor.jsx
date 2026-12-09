@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { apiGet, apiPost, apiPatch, apiDelete } from "../api/api.js";
+import { apiGet, apiPost, apiPatch, apiDelete, apiUpload } from "../api/api.js";
+import BlurText from "../components/BlurText.jsx";
+import SpotlightCard from "../components/SpotlightCard.jsx";
+import CountUp from "../components/CountUp.jsx";
+import SilkBackground from "../components/SilkBackground.jsx";
 
 const CATEGORIES = [
   "Mathematics",
@@ -36,7 +40,60 @@ export default function Instructor() {
     editMsg: "",
     publishMsg: "",
     removeMsg: "",
+    uploadMsg: "",
+    contentMsg: "",
+    quizMsg: "",
+    studentsMsg: "",
   });
+
+  // Enrolled Students & Completion state
+  const [studentsCourseId, setStudentsCourseId] = useState("");
+  const [enrolledStudentsData, setEnrolledStudentsData] = useState({
+    totalEnrolled: 0,
+    students: [],
+  });
+  const [isLoadingStudents, setIsLoadingStudents] = useState(false);
+
+  // MCQ Quiz Builder state
+  const [quizCourseId, setQuizCourseId] = useState("");
+  const [quizForm, setQuizForm] = useState({
+    moduleTitle: "Module 1",
+    title: "",
+    timeLimitMinutes: 10,
+    isPublished: true,
+    questions: [
+      { prompt: "", options: ["", "", "", ""], correctIndex: 0, explanation: "" },
+    ],
+  });
+  const [courseQuizzes, setCourseQuizzes] = useState([]);
+  const [isLoadingQuizzes, setIsLoadingQuizzes] = useState(false);
+  const [isSavingQuiz, setIsSavingQuiz] = useState(false);
+
+  // Course Content (Coursera-style Modules & Lessons) state
+  const [contentCourseId, setContentCourseId] = useState("");
+  const [lessonForm, setLessonForm] = useState({
+    moduleTitle: "Module 1",
+    title: "",
+    type: "text",
+    content: "",
+    isPublished: true,
+  });
+  const [lessonVideoFile, setLessonVideoFile] = useState(null);
+  const [isSavingLesson, setIsSavingLesson] = useState(false);
+  const [courseLessons, setCourseLessons] = useState([]);
+  const [isLoadingLessons, setIsLoadingLessons] = useState(false);
+
+  // Video upload state
+  const [uploadCourseId, setUploadCourseId] = useState("");
+  const [videoForm, setVideoForm] = useState({
+    title: "",
+    description: "",
+    isPublished: true,
+  });
+  const [videoFile, setVideoFile] = useState(null);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [courseVideos, setCourseVideos] = useState([]);
+  const [isLoadingVideos, setIsLoadingVideos] = useState(false);
 
   const showMsg = (key, text) => {
     setMessages((prev) => ({ ...prev, [key]: text }));
@@ -55,14 +112,16 @@ export default function Instructor() {
     }
   }, [currentUser, loading, navigate]);
 
-  // Load instructor courses
+  // Load instructor courses (strictly owned by current instructor)
   const fetchMyCourses = useCallback(async () => {
     if (!currentUser?.id) return;
     setIsLoadingCourses(true);
     const allCourses = await apiGet("/courses");
-    const my = (Array.isArray(allCourses) ? allCourses : []).filter(
-      (c) => c && c.instructorId === currentUser.id
-    );
+    const my = (Array.isArray(allCourses) ? allCourses : []).filter((c) => {
+      if (!c) return false;
+      const ownerId = c.instructorId?.id || c.instructorId?._id || c.instructorId;
+      return String(ownerId) === String(currentUser.id);
+    });
     setCourses(my);
     setIsLoadingCourses(false);
   }, [currentUser]);
@@ -184,8 +243,339 @@ export default function Instructor() {
     await fetchMyCourses();
   };
 
+  // ── VIDEO UPLOAD & MANAGEMENT ─────────────────────────────
+  const fetchCourseVideosForInstructor = useCallback(async (courseId) => {
+    if (!courseId) {
+      setCourseVideos([]);
+      return;
+    }
+    setIsLoadingVideos(true);
+    const list = await apiGet(`/videos/course/${encodeURIComponent(courseId)}`);
+    setCourseVideos(Array.isArray(list) ? list : []);
+    setIsLoadingVideos(false);
+  }, []);
+
+  const handleSelectUploadCourse = async (courseId) => {
+    setUploadCourseId(courseId);
+    await fetchCourseVideosForInstructor(courseId);
+  };
+
+  const handleUploadVideo = async (e) => {
+    e.preventDefault();
+    if (!uploadCourseId) {
+      showMsg("uploadMsg", "Please select a course first.");
+      return;
+    }
+    if (!videoForm.title.trim() || videoForm.title.trim().length < 2) {
+      showMsg("uploadMsg", "Video title must be at least 2 characters.");
+      return;
+    }
+    if (!videoFile) {
+      showMsg("uploadMsg", "Please choose a video file to upload.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("title", videoForm.title.trim());
+    formData.append("description", videoForm.description.trim());
+    formData.append("isPublished", String(videoForm.isPublished));
+    formData.append("video", videoFile);
+
+    setIsUploadingVideo(true);
+    const res = await apiUpload(`/videos/course/${encodeURIComponent(uploadCourseId)}`, formData);
+    setIsUploadingVideo(false);
+
+    if (!res || !res.video) {
+      showMsg("uploadMsg", res?.message || "Failed to upload video.");
+      return;
+    }
+
+    const notifyNote =
+      res.notifiedCount > 0
+        ? ` (${res.notifiedCount} enrolled student${res.notifiedCount === 1 ? "" : "s"} notified)`
+        : "";
+    showMsg("uploadMsg", `Video "${res.video.title}" uploaded!${notifyNote}`);
+    setVideoForm({ title: "", description: "", isPublished: true });
+    setVideoFile(null);
+    await fetchCourseVideosForInstructor(uploadCourseId);
+  };
+
+  const handleToggleVideoPublish = async (video) => {
+    const res = await apiPatch(`/videos/${video.id}`, {
+      isPublished: !video.isPublished,
+    });
+    if (!res || !res.id) {
+      showMsg("uploadMsg", res?.message || "Failed to update video status.");
+      return;
+    }
+    showMsg(
+      "uploadMsg",
+      `"${res.title}" is now ${res.isPublished ? "published" : "draft"}.`
+    );
+    await fetchCourseVideosForInstructor(uploadCourseId);
+  };
+
+  const handleDeleteVideo = async (video) => {
+    if (!window.confirm(`Delete video "${video.title}"?`)) return;
+    const ok = await apiDelete(`/videos/${video.id}`);
+    if (!ok) {
+      showMsg("uploadMsg", "Failed to delete video.");
+      return;
+    }
+    showMsg("uploadMsg", `Deleted video "${video.title}".`);
+    await fetchCourseVideosForInstructor(uploadCourseId);
+  };
+
+  // ── COURSE CONTENT (TEXT + VIDEO LESSONS) ─────────────────
+  const fetchCourseLessonsForInstructor = useCallback(async (courseId) => {
+    if (!courseId) {
+      setCourseLessons([]);
+      return;
+    }
+    setIsLoadingLessons(true);
+    const list = await apiGet(`/lessons/course/${encodeURIComponent(courseId)}`);
+    setCourseLessons(Array.isArray(list) ? list : []);
+    setIsLoadingLessons(false);
+  }, []);
+
+  const handleSelectContentCourse = (courseId) => {
+    setContentCourseId(courseId);
+    fetchCourseLessonsForInstructor(courseId);
+  };
+
+  const handleCreateLesson = async (e) => {
+    e.preventDefault();
+    if (!contentCourseId) {
+      showMsg("contentMsg", "Please select a course first.");
+      return;
+    }
+    if (!lessonForm.title.trim()) {
+      showMsg("contentMsg", "Please enter a lesson title.");
+      return;
+    }
+    if (lessonForm.type === "text" && !lessonForm.content.trim()) {
+      showMsg("contentMsg", "Please enter reading content for this text lesson.");
+      return;
+    }
+    if (lessonForm.type === "video" && !lessonVideoFile) {
+      showMsg("contentMsg", "Please select a video file for this video lesson.");
+      return;
+    }
+
+    setIsSavingLesson(true);
+    let res;
+    if (lessonForm.type === "video") {
+      const fd = new FormData();
+      fd.append("moduleTitle", lessonForm.moduleTitle.trim() || "Module 1");
+      fd.append("title", lessonForm.title.trim());
+      fd.append("type", "video");
+      fd.append("content", lessonForm.content.trim());
+      fd.append("isPublished", String(lessonForm.isPublished));
+      fd.append("video", lessonVideoFile);
+      res = await apiUpload(`/lessons/course/${encodeURIComponent(contentCourseId)}`, fd);
+    } else {
+      res = await apiPost(`/lessons/course/${encodeURIComponent(contentCourseId)}`, {
+        moduleTitle: lessonForm.moduleTitle.trim() || "Module 1",
+        title: lessonForm.title.trim(),
+        type: "text",
+        content: lessonForm.content.trim(),
+        isPublished: lessonForm.isPublished,
+      });
+    }
+    setIsSavingLesson(false);
+
+    if (!res || !res.id) {
+      showMsg("contentMsg", res?.message || "Failed to add lesson.");
+      return;
+    }
+
+    showMsg("contentMsg", `Added "${res.title}" (${res.type}) to ${res.moduleTitle}!`);
+    setLessonForm((prev) => ({
+      ...prev,
+      title: "",
+      content: "",
+    }));
+    setLessonVideoFile(null);
+    await fetchCourseLessonsForInstructor(contentCourseId);
+  };
+
+  const handleToggleLessonPublish = async (lesson) => {
+    const res = await apiPatch(`/lessons/${lesson.id}`, {
+      isPublished: !lesson.isPublished,
+    });
+    if (!res || !res.id) {
+      showMsg("contentMsg", res?.message || "Failed to update lesson.");
+      return;
+    }
+    showMsg("contentMsg", `"${res.title}" is now ${res.isPublished ? "published" : "draft"}.`);
+    await fetchCourseLessonsForInstructor(contentCourseId);
+  };
+
+  const handleDeleteLesson = async (lesson) => {
+    if (!window.confirm(`Delete lesson "${lesson.title}"?`)) return;
+    const ok = await apiDelete(`/lessons/${lesson.id}`);
+    if (!ok) {
+      showMsg("contentMsg", "Failed to delete lesson.");
+      return;
+    }
+    showMsg("contentMsg", `Deleted lesson "${lesson.title}".`);
+    await fetchCourseLessonsForInstructor(contentCourseId);
+  };
+
+  const handleToggleCourseContentComplete = async (course) => {
+    if (!course?.id) return;
+    const nextState = !course.isContentComplete;
+    const res = await apiPatch(`/courses/${course.id}`, {
+      isContentComplete: nextState,
+    });
+    if (!res || !res.id) {
+      showMsg("contentMsg", res?.message || "Failed to update course completion status.");
+      return;
+    }
+    showMsg(
+      "contentMsg",
+      nextState
+        ? `"${course.title}" marked complete! Students who finish all lessons can now earn certificates.`
+        : `"${course.title}" reopened for adding more modules/lessons.`
+    );
+    await fetchMyCourses();
+  };
+
+  // ── ENROLLED STUDENTS & COMPLETION RATES ──────────────────
+  const handleSelectStudentsCourse = async (courseId) => {
+    setStudentsCourseId(courseId);
+    if (!courseId) {
+      setEnrolledStudentsData({ totalEnrolled: 0, students: [] });
+      return;
+    }
+    setIsLoadingStudents(true);
+    const data = await apiGet(`/courses/${encodeURIComponent(courseId)}/students`);
+    setIsLoadingStudents(false);
+    if (data && Array.isArray(data.students)) {
+      setEnrolledStudentsData({
+        totalEnrolled: data.totalEnrolled || data.students.length,
+        students: data.students,
+      });
+    } else {
+      setEnrolledStudentsData({ totalEnrolled: 0, students: [] });
+    }
+  };
+
+  // ── MCQ QUIZ BUILDER ──────────────────────────────────────
+  const fetchCourseQuizzesForInstructor = useCallback(async (courseId) => {
+    if (!courseId) {
+      setCourseQuizzes([]);
+      return;
+    }
+    setIsLoadingQuizzes(true);
+    const list = await apiGet(`/quizzes/course/${encodeURIComponent(courseId)}`);
+    setCourseQuizzes(Array.isArray(list) ? list : []);
+    setIsLoadingQuizzes(false);
+  }, []);
+
+  const handleSelectQuizCourse = (courseId) => {
+    setQuizCourseId(courseId);
+    fetchCourseQuizzesForInstructor(courseId);
+  };
+
+  const handleQuestionChange = (qIdx, field, value) => {
+    setQuizForm((prev) => {
+      const updated = prev.questions.map((q, idx) =>
+        idx === qIdx ? { ...q, [field]: value } : q
+      );
+      return { ...prev, questions: updated };
+    });
+  };
+
+  const handleOptionChange = (qIdx, optIdx, value) => {
+    setQuizForm((prev) => {
+      const updated = prev.questions.map((q, idx) => {
+        if (idx !== qIdx) return q;
+        const nextOpts = q.options.map((o, i) => (i === optIdx ? value : o));
+        return { ...q, options: nextOpts };
+      });
+      return { ...prev, questions: updated };
+    });
+  };
+
+  const handleAddQuestion = () => {
+    setQuizForm((prev) => ({
+      ...prev,
+      questions: [
+        ...prev.questions,
+        { prompt: "", options: ["", "", "", ""], correctIndex: 0, explanation: "" },
+      ],
+    }));
+  };
+
+  const handleRemoveQuestion = (qIdx) => {
+    setQuizForm((prev) => ({
+      ...prev,
+      questions: prev.questions.filter((_, idx) => idx !== qIdx),
+    }));
+  };
+
+  const handleCreateQuiz = async (e) => {
+    e.preventDefault();
+    if (!quizCourseId) {
+      showMsg("quizMsg", "Please select a course first.");
+      return;
+    }
+    if (!quizForm.title.trim()) {
+      showMsg("quizMsg", "Please enter a quiz title.");
+      return;
+    }
+
+    setIsSavingQuiz(true);
+    const res = await apiPost(`/quizzes/course/${encodeURIComponent(quizCourseId)}`, {
+      moduleTitle: quizForm.moduleTitle.trim() || "Module 1",
+      title: quizForm.title.trim(),
+      timeLimitMinutes: Number(quizForm.timeLimitMinutes) || 10,
+      isPublished: quizForm.isPublished,
+      questions: quizForm.questions,
+    });
+    setIsSavingQuiz(false);
+
+    if (!res || !res.id) {
+      showMsg("quizMsg", res?.message || "Failed to create quiz.");
+      return;
+    }
+
+    showMsg("quizMsg", `Quiz "${res.title}" created with ${res.questions.length} question(s)!`);
+    setQuizForm({
+      moduleTitle: "Module 1",
+      title: "",
+      timeLimitMinutes: 10,
+      isPublished: true,
+      questions: [{ prompt: "", options: ["", "", "", ""], correctIndex: 0, explanation: "" }],
+    });
+    await fetchCourseQuizzesForInstructor(quizCourseId);
+  };
+
+  const handleToggleQuizPublish = async (quiz) => {
+    const res = await apiPatch(`/quizzes/${quiz.id}`, { isPublished: !quiz.isPublished });
+    if (!res || !res.id) {
+      showMsg("quizMsg", res?.message || "Failed to update quiz.");
+      return;
+    }
+    showMsg("quizMsg", `"${res.title}" is now ${res.isPublished ? "published" : "draft"}.`);
+    await fetchCourseQuizzesForInstructor(quizCourseId);
+  };
+
+  const handleDeleteQuiz = async (quiz) => {
+    if (!window.confirm(`Delete quiz "${quiz.title}"?`)) return;
+    const ok = await apiDelete(`/quizzes/${quiz.id}`);
+    if (!ok) {
+      showMsg("quizMsg", "Failed to delete quiz.");
+      return;
+    }
+    showMsg("quizMsg", `Deleted quiz "${quiz.title}".`);
+    await fetchCourseQuizzesForInstructor(quizCourseId);
+  };
+
   const draftCourses = courses.filter((c) => c.status === "draft");
   const publishedCourses = courses.filter((c) => c.status === "published");
+  const completedCurriculumCount = courses.filter((c) => c.isContentComplete).length;
 
   if (loading || !currentUser) {
     return (
@@ -197,8 +587,40 @@ export default function Instructor() {
 
   return (
     <main className="page-shell">
-      <p className="eyebrow">Instructor Panel</p>
-      <h1>Course Management</h1>
+      <section className="course-masthead" style={{ marginBottom: "1.5rem" }}>
+        <SilkBackground speed={1.1} />
+        <div className="course-masthead-inner">
+          <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "0.75rem" }}>
+            <span className="pulse-beacon-ring" aria-hidden="true" />
+            <span>INSTRUCTOR STUDIO · AUTHORING MODE</span>
+          </div>
+          <BlurText as="h1" text="Course Management" className="masthead-title" />
+          <p className="masthead-desc">
+            Author courses, structure readings &amp; video lectures, create timed MCQ quizzes, and track student progress.
+          </p>
+        </div>
+      </section>
+
+      <section className="admin-stats-grid" aria-label="Instructor summary" style={{ marginBottom: "1.75rem" }}>
+        <SpotlightCard as="div" theme="light" spotlightColor="#1F3FB0" intensity={0.11} borderGlow={0.6} className="admin-stat-card bento-admin-kpi">
+          <span className="admin-stat-label">
+            <span className="pulse-beacon-dot" aria-hidden="true" /> Total Courses
+          </span>
+          <strong className="admin-stat-value"><CountUp to={courses.length} /></strong>
+        </SpotlightCard>
+        <SpotlightCard as="div" theme="light" spotlightColor="#1F3FB0" intensity={0.11} borderGlow={0.6} className="admin-stat-card bento-admin-kpi">
+          <span className="admin-stat-label">Published</span>
+          <strong className="admin-stat-value"><CountUp to={publishedCourses.length} /></strong>
+        </SpotlightCard>
+        <SpotlightCard as="div" theme="light" spotlightColor="#1F3FB0" intensity={0.11} borderGlow={0.6} className="admin-stat-card bento-admin-kpi">
+          <span className="admin-stat-label">Drafts</span>
+          <strong className="admin-stat-value"><CountUp to={draftCourses.length} /></strong>
+        </SpotlightCard>
+        <SpotlightCard as="div" theme="light" spotlightColor="#1F3FB0" intensity={0.11} borderGlow={0.6} className="admin-stat-card bento-admin-kpi">
+          <span className="admin-stat-label">Curriculum Completed</span>
+          <strong className="admin-stat-value"><CountUp to={completedCurriculumCount} /></strong>
+        </SpotlightCard>
+      </section>
 
       <div className="action-bar">
         <button
@@ -221,6 +643,34 @@ export default function Instructor() {
           onClick={() => handleShowSection("publish")}
         >
           Publish Course
+        </button>
+        <button
+          type="button"
+          className={`button ${activeSection === "content" ? "" : "secondary"}`}
+          onClick={() => handleShowSection("content")}
+        >
+          Course Content
+        </button>
+        <button
+          type="button"
+          className={`button ${activeSection === "upload" ? "" : "secondary"}`}
+          onClick={() => handleShowSection("upload")}
+        >
+          Upload Video
+        </button>
+        <button
+          type="button"
+          className={`button ${activeSection === "quizzes" ? "" : "secondary"}`}
+          onClick={() => handleShowSection("quizzes")}
+        >
+          Quizzes (MCQ)
+        </button>
+        <button
+          type="button"
+          className={`button ${activeSection === "students" ? "" : "secondary"}`}
+          onClick={() => handleShowSection("students")}
+        >
+          Enrolled Students
         </button>
         <button
           type="button"
@@ -380,6 +830,647 @@ export default function Instructor() {
         )}
       </section>
 
+      {/* COURSE CONTENT BUILDER SECTION (TEXT + VIDEO) */}
+      <section
+        id="contentSection"
+        className={`course-section ${activeSection === "content" ? "" : "hidden"}`}
+      >
+        <h2>Course Content (Modules, Readings &amp; Videos)</h2>
+        <p className="placeholder-text">
+          Select an existing course and add structured text readings or video lessons, just like Coursera.
+        </p>
+
+        <form onSubmit={handleCreateLesson}>
+          <div className="field-group">
+            <label htmlFor="contentCourseSelect">Select Course</label>
+            <select
+              id="contentCourseSelect"
+              value={contentCourseId}
+              onChange={(e) => handleSelectContentCourse(e.target.value)}
+            >
+              <option value="">-- Choose a course --</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title} ({c.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {contentCourseId && (() => {
+            const selectedCourseObj = courses.find((c) => String(c.id) === String(contentCourseId));
+            if (!selectedCourseObj) return null;
+            return (
+              <div
+                className="info-banner"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                  marginBottom: "1.25rem",
+                }}
+              >
+                <span>
+                  Course Curriculum Status:{" "}
+                  <strong>
+                    {selectedCourseObj.isContentComplete
+                      ? "Completed (Certificates Unlocked)"
+                      : "In Progress (More modules can be added)"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  className={selectedCourseObj.isContentComplete ? "button secondary" : "button"}
+                  onClick={() => handleToggleCourseContentComplete(selectedCourseObj)}
+                >
+                  {selectedCourseObj.isContentComplete
+                    ? "Reopen to Add More Content"
+                    : "Mark Course Content Completed ✓"}
+                </button>
+              </div>
+            );
+          })()}
+
+          <div className="field-group">
+            <label htmlFor="lessonModule">Module / Week Name</label>
+            <input
+              id="lessonModule"
+              type="text"
+              placeholder="e.g. Module 1: Fundamentals"
+              value={lessonForm.moduleTitle}
+              onChange={(e) => setLessonForm({ ...lessonForm, moduleTitle: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="lessonType">Content Type</label>
+            <select
+              id="lessonType"
+              value={lessonForm.type}
+              onChange={(e) => setLessonForm({ ...lessonForm, type: e.target.value })}
+            >
+              <option value="text">Text / Reading Material</option>
+              <option value="video">Video Lecture</option>
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="lessonTitle">Lesson Title</label>
+            <input
+              id="lessonTitle"
+              type="text"
+              placeholder="e.g. Week 1 Overview & Key Concepts"
+              value={lessonForm.title}
+              onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="lessonContent">
+              {lessonForm.type === "text" ? "Reading Content (Text)" : "Video Notes / Summary (optional)"}
+            </label>
+            <textarea
+              id="lessonContent"
+              rows={lessonForm.type === "text" ? 6 : 3}
+              placeholder={
+                lessonForm.type === "text"
+                  ? "Write the full reading notes, explanations, or study guide here..."
+                  : "Optional notes or summary to display below the video..."
+              }
+              value={lessonForm.content}
+              onChange={(e) => setLessonForm({ ...lessonForm, content: e.target.value })}
+            />
+          </div>
+
+          {lessonForm.type === "video" && (
+            <div className="field-group">
+              <label htmlFor="lessonVideoFile">Video File (MP4, WebM, OGG, MOV)</label>
+              <input
+                id="lessonVideoFile"
+                type="file"
+                accept="video/mp4,video/webm,video/ogg,video/quicktime,video/*"
+                onChange={(e) => setLessonVideoFile(e.target.files?.[0] || null)}
+              />
+            </div>
+          )}
+
+          <div className="field-group" style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <input
+              id="lessonPublishToggle"
+              type="checkbox"
+              checked={lessonForm.isPublished}
+              onChange={(e) => setLessonForm({ ...lessonForm, isPublished: e.target.checked })}
+              style={{ width: "auto" }}
+            />
+            <label htmlFor="lessonPublishToggle" style={{ margin: 0 }}>
+              Publish lesson immediately
+            </label>
+          </div>
+
+          <button type="submit" className="button" disabled={isSavingLesson}>
+            {isSavingLesson ? "Saving Lesson..." : "Add Lesson to Course"}
+          </button>
+        </form>
+
+        {messages.contentMsg && (
+          <p id="contentMsg" className="msg">
+            {messages.contentMsg}
+          </p>
+        )}
+
+        {contentCourseId && (
+          <div style={{ marginTop: "1.75rem" }}>
+            <h3>Structured Curriculum for Selected Course</h3>
+            {isLoadingLessons ? (
+              <p className="placeholder-text">Loading curriculum...</p>
+            ) : courseLessons.length === 0 ? (
+              <p className="placeholder-text">No lessons added to this course yet.</p>
+            ) : (
+              <div className="course-list">
+                {courseLessons.map((lesson, idx) => (
+                  <div key={lesson.id} className="publish-item" style={{ gap: "1rem", flexWrap: "wrap" }}>
+                    <div>
+                      <span className="badge badge-draft" style={{ marginRight: "0.5rem" }}>
+                        {lesson.moduleTitle || "Module 1"}
+                      </span>
+                      <strong>
+                        {idx + 1}. {lesson.title}
+                      </strong>{" "}
+                      <span className="badge badge-draft">
+                        {lesson.type === "video" ? "Video" : "Reading"}
+                      </span>{" "}
+                      <span className={`badge ${lesson.isPublished ? "badge-published" : "badge-draft"}`}>
+                        {lesson.isPublished ? "Published" : "Draft"}
+                      </span>
+                    </div>
+                    <div className="actions" style={{ marginTop: 0 }}>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => handleToggleLessonPublish(lesson)}
+                      >
+                        {lesson.isPublished ? "Unpublish" : "Publish"}
+                      </button>
+                      <button
+                        type="button"
+                        className="button danger-btn"
+                        onClick={() => handleDeleteLesson(lesson)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* UPLOAD VIDEO SECTION */}
+      <section
+        id="uploadVideoSection"
+        className={`course-section ${activeSection === "upload" ? "" : "hidden"}`}
+      >
+        <h2>Upload Course Video</h2>
+        <p className="placeholder-text">
+          Upload a video lesson to any of your courses. Enrolled students are notified immediately when published.
+        </p>
+
+        <form onSubmit={handleUploadVideo}>
+          <div className="field-group">
+            <label htmlFor="uploadCourseSelect">Select Course</label>
+            <select
+              id="uploadCourseSelect"
+              value={uploadCourseId}
+              onChange={(e) => handleSelectUploadCourse(e.target.value)}
+            >
+              <option value="">-- Choose a course --</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title} ({c.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {contentCourseId && (() => {
+            const selectedCourseObj = courses.find((c) => String(c.id) === String(contentCourseId));
+            if (!selectedCourseObj) return null;
+            return (
+              <div
+                className="info-banner"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "0.75rem",
+                  marginBottom: "1.25rem",
+                }}
+              >
+                <span>
+                  Course Curriculum Status:{" "}
+                  <strong>
+                    {selectedCourseObj.isContentComplete
+                      ? "Completed (Certificates Unlocked)"
+                      : "In Progress (More modules can be added)"}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  className={selectedCourseObj.isContentComplete ? "button secondary" : "button"}
+                  onClick={() => handleToggleCourseContentComplete(selectedCourseObj)}
+                >
+                  {selectedCourseObj.isContentComplete
+                    ? "Reopen to Add More Content"
+                    : "Mark Course Content Completed ✓"}
+                </button>
+              </div>
+            );
+          })()}
+
+          <div className="field-group">
+            <label htmlFor="videoTitle">Video Title</label>
+            <input
+              id="videoTitle"
+              type="text"
+              placeholder="e.g. Lesson 1: Introduction & Setup"
+              value={videoForm.title}
+              onChange={(e) => setVideoForm({ ...videoForm, title: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="videoDesc">Video Description (optional)</label>
+            <textarea
+              id="videoDesc"
+              placeholder="Summary of what this video covers..."
+              value={videoForm.description}
+              onChange={(e) => setVideoForm({ ...videoForm, description: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="videoFile">Video File (MP4, WebM, OGG, MOV)</label>
+            <input
+              id="videoFile"
+              type="file"
+              accept="video/mp4,video/webm,video/ogg,video/quicktime,video/*"
+              onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+            />
+          </div>
+
+          <div className="field-group" style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <input
+              id="videoPublishToggle"
+              type="checkbox"
+              checked={videoForm.isPublished}
+              onChange={(e) => setVideoForm({ ...videoForm, isPublished: e.target.checked })}
+              style={{ width: "auto" }}
+            />
+            <label htmlFor="videoPublishToggle" style={{ margin: 0 }}>
+              Publish immediately and notify enrolled students
+            </label>
+          </div>
+
+          <button type="submit" className="button" disabled={isUploadingVideo}>
+            {isUploadingVideo ? "Uploading Video..." : "Upload Video"}
+          </button>
+        </form>
+
+        {messages.uploadMsg && (
+          <p id="uploadMsg" className="msg">
+            {messages.uploadMsg}
+          </p>
+        )}
+
+        {uploadCourseId && (
+          <div style={{ marginTop: "1.75rem" }}>
+            <h3>Uploaded Videos for Selected Course</h3>
+            {isLoadingVideos ? (
+              <p className="placeholder-text">Loading videos...</p>
+            ) : courseVideos.length === 0 ? (
+              <p className="placeholder-text">No videos uploaded for this course yet.</p>
+            ) : (
+              <div className="course-list">
+                {courseVideos.map((v) => (
+                  <div key={v.id} className="publish-item">
+                    <div>
+                      <span>{v.title}</span>{" "}
+                      <span
+                        className={`badge ${v.isPublished ? "badge-published" : "badge-draft"}`}
+                        style={{ marginLeft: "0.5rem" }}
+                      >
+                        {v.isPublished ? "Published" : "Draft"}
+                      </span>
+                    </div>
+                    <div className="admin-row-actions">
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => handleToggleVideoPublish(v)}
+                      >
+                        {v.isPublished ? "Unpublish" : "Publish"}
+                      </button>
+                      <button
+                        type="button"
+                        className="button danger-btn"
+                        onClick={() => handleDeleteVideo(v)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* ENROLLED STUDENTS & COMPLETION RATES */}
+      <section
+        id="studentsSection"
+        className={`course-section ${activeSection === "students" ? "" : "hidden"}`}
+      >
+        <h2>Enrolled Students &amp; Completion Rates</h2>
+        <p className="placeholder-text">
+          Select one of your courses to view how many students are enrolled, their names, and their progress.
+        </p>
+
+        <div className="field-group">
+          <label htmlFor="studentsCourseSelect">Select Course</label>
+          <select
+            id="studentsCourseSelect"
+            value={studentsCourseId}
+            onChange={(e) => handleSelectStudentsCourse(e.target.value)}
+          >
+            <option value="">-- Choose a course --</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title} ({c.status})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {studentsCourseId && (
+          <div>
+            <p className="course-count" style={{ marginBottom: "1rem" }}>
+              Total Enrolled Students: <strong>{enrolledStudentsData.totalEnrolled}</strong>
+            </p>
+
+            <table>
+              <thead>
+                <tr>
+                  <th>Student Name</th>
+                  <th>Email</th>
+                  <th>Access</th>
+                  <th>Completion Rate</th>
+                  <th>Enrolled Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoadingStudents ? (
+                  <tr>
+                    <td colSpan="5" className="placeholder-text">
+                      Loading enrolled students...
+                    </td>
+                  </tr>
+                ) : enrolledStudentsData.students.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="placeholder-text">
+                      No students enrolled in this course yet.
+                    </td>
+                  </tr>
+                ) : (
+                  enrolledStudentsData.students.map((stu) => (
+                    <tr key={stu.enrollmentId}>
+                      <td>
+                        <strong>{stu.name}</strong>
+                      </td>
+                      <td>{stu.email}</td>
+                      <td>
+                        <span
+                          className={`badge ${stu.hasAccess ? "badge-published" : "badge-draft"}`}
+                        >
+                          {stu.hasAccess ? "Active" : "Revoked"}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{stu.completionPercent}%</strong>{" "}
+                        {stu.isCompleted && (
+                          <span className="badge badge-published" style={{ marginLeft: "0.35rem" }}>
+                            Completed
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {stu.enrolledAt ? new Date(stu.enrolledAt).toLocaleDateString() : "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* MCQ QUIZ BUILDER SECTION */}
+      <section
+        id="quizzesSection"
+        className={`course-section ${activeSection === "quizzes" ? "" : "hidden"}`}
+      >
+        <h2>Create Course Quiz (MCQ)</h2>
+        <p className="placeholder-text">
+          Add multiple-choice questions with the correct answer and an explanation shown when students attempt the quiz.
+        </p>
+
+        <form onSubmit={handleCreateQuiz}>
+          <div className="field-group">
+            <label htmlFor="quizCourseSelect">Select Course</label>
+            <select
+              id="quizCourseSelect"
+              value={quizCourseId}
+              onChange={(e) => handleSelectQuizCourse(e.target.value)}
+            >
+              <option value="">-- Choose a course --</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title} ({c.status})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="quizModuleTitle">Module / Week Name</label>
+            <input
+              id="quizModuleTitle"
+              type="text"
+              value={quizForm.moduleTitle}
+              onChange={(e) => setQuizForm({ ...quizForm, moduleTitle: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="quizTitle">Quiz Title</label>
+            <input
+              id="quizTitle"
+              type="text"
+              placeholder="e.g. Week 1 Knowledge Check"
+              value={quizForm.title}
+              onChange={(e) => setQuizForm({ ...quizForm, title: e.target.value })}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="quizTimeLimit">Time Limit (Minutes)</label>
+            <input
+              id="quizTimeLimit"
+              type="number"
+              min="1"
+              max="180"
+              value={quizForm.timeLimitMinutes}
+              onChange={(e) =>
+                setQuizForm({ ...quizForm, timeLimitMinutes: Number(e.target.value) || 10 })
+              }
+            />
+          </div>
+
+          {quizForm.questions.map((q, qIdx) => (
+            <div key={qIdx} className="quiz-builder-card">
+              <div className="section-header-row" style={{ marginBottom: "0.75rem" }}>
+                <strong>Question {qIdx + 1}</strong>
+                {quizForm.questions.length > 1 && (
+                  <button
+                    type="button"
+                    className="button danger-btn"
+                    style={{ padding: "0.25rem 0.6rem", fontSize: "0.8rem" }}
+                    onClick={() => handleRemoveQuestion(qIdx)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              <div className="field-group">
+                <label>Question Prompt</label>
+                <input
+                  type="text"
+                  placeholder="Enter your question..."
+                  value={q.prompt}
+                  onChange={(e) => handleQuestionChange(qIdx, "prompt", e.target.value)}
+                />
+              </div>
+
+              <div className="quiz-options-grid">
+                {q.options.map((opt, optIdx) => (
+                  <div key={optIdx} className="field-group">
+                    <label>Option {optIdx + 1}</label>
+                    <input
+                      type="text"
+                      placeholder={`Option ${optIdx + 1}`}
+                      value={opt}
+                      onChange={(e) => handleOptionChange(qIdx, optIdx, e.target.value)}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="field-group">
+                <label>Correct Answer</label>
+                <select
+                  value={q.correctIndex}
+                  onChange={(e) =>
+                    handleQuestionChange(qIdx, "correctIndex", Number(e.target.value))
+                  }
+                >
+                  {q.options.map((opt, optIdx) => (
+                    <option key={optIdx} value={optIdx}>
+                      Option {optIdx + 1}{opt.trim() ? `: ${opt}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field-group">
+                <label>Correct Answer Explanation (shown after student submits)</label>
+                <textarea
+                  rows={2}
+                  placeholder="Explain why this answer is correct..."
+                  value={q.explanation}
+                  onChange={(e) => handleQuestionChange(qIdx, "explanation", e.target.value)}
+                />
+              </div>
+            </div>
+          ))}
+
+          <div className="actions" style={{ marginBottom: "1rem" }}>
+            <button type="button" className="button secondary" onClick={handleAddQuestion}>
+              + Add Another Question
+            </button>
+            <button type="submit" className="button" disabled={isSavingQuiz}>
+              {isSavingQuiz ? "Saving Quiz..." : "Save Quiz"}
+            </button>
+          </div>
+        </form>
+
+        {messages.quizMsg && (
+          <p id="quizMsg" className="msg">
+            {messages.quizMsg}
+          </p>
+        )}
+
+        {quizCourseId && (
+          <div style={{ marginTop: "1.5rem" }}>
+            <h3>Existing Quizzes for Selected Course</h3>
+            {isLoadingQuizzes ? (
+              <p className="placeholder-text">Loading quizzes...</p>
+            ) : courseQuizzes.length === 0 ? (
+              <p className="placeholder-text">No quizzes created for this course yet.</p>
+            ) : (
+              <div className="course-list">
+                {courseQuizzes.map((qz) => (
+                  <div key={qz.id} className="publish-item" style={{ gap: "1rem", flexWrap: "wrap" }}>
+                    <div>
+                      <span className="badge badge-draft" style={{ marginRight: "0.5rem" }}>
+                        {qz.moduleTitle || "Module 1"}
+                      </span>
+                      <strong>{qz.title}</strong> ({qz.questions?.length || 0} Qs ·{" "}
+                      {qz.timeLimitMinutes || 10} min){" "}
+                      <span className={`badge ${qz.isPublished ? "badge-published" : "badge-draft"}`}>
+                        {qz.isPublished ? "Published" : "Draft"}
+                      </span>
+                    </div>
+                    <div className="actions" style={{ marginTop: 0 }}>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => handleToggleQuizPublish(qz)}
+                      >
+                        {qz.isPublished ? "Unpublish" : "Publish"}
+                      </button>
+                      <button
+                        type="button"
+                        className="button danger-btn"
+                        onClick={() => handleDeleteQuiz(qz)}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* REMOVE SECTION */}
       <section
         id="removeSection"
@@ -426,18 +1517,19 @@ export default function Instructor() {
               <th>Title</th>
               <th>Category</th>
               <th>Status</th>
+              <th>Curriculum</th>
             </tr>
           </thead>
           <tbody id="courseTableBody">
             {isLoadingCourses ? (
               <tr>
-                <td colSpan="3" className="placeholder-text">
+                <td colSpan="4" className="placeholder-text">
                   Loading courses...
                 </td>
               </tr>
             ) : courses.length === 0 ? (
               <tr>
-                <td colSpan="3" className="placeholder-text">
+                <td colSpan="4" className="placeholder-text">
                   No courses yet.
                 </td>
               </tr>
@@ -454,6 +1546,16 @@ export default function Instructor() {
                     >
                       {c.status}
                     </span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      style={{ padding: "0.3rem 0.65rem", fontSize: "0.8rem" }}
+                      onClick={() => handleToggleCourseContentComplete(c)}
+                    >
+                      {c.isContentComplete ? "Completed ✓ (Reopen)" : "Mark Completed"}
+                    </button>
                   </td>
                 </tr>
               ))

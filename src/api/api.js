@@ -73,4 +73,28 @@ export async function apiDelete(path) {
   }
 }
 
+export async function apiUpload(path, formData) {
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      headers: requestHeaders(false),
+      body: formData,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return data || { message: "Upload failed." };
+    }
+    return data;
+  } catch (err) {
+    console.error(err);
+    return { message: "Network error during upload." };
+  }
+}
+
+export function getVideoStreamUrl(videoId) {
+  const token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TOKEN_KEY) : null;
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return `${API_BASE}/videos/${encodeURIComponent(videoId)}/stream${query}`;
+}
+
 export { API_BASE, TOKEN_KEY };

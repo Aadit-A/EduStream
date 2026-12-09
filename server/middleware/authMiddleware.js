@@ -33,6 +33,25 @@ function authenticate(req, res, next) {
 }
 
 /**
+ * Middleware: Attaches req.user if a valid Bearer token is present, otherwise continues as guest
+ */
+function optionalAuthenticate(req, res, next) {
+  const authHeader = req.get("authorization") || req.headers.authorization || "";
+  const [scheme, token] = authHeader.split(" ");
+
+  if (scheme === "Bearer" && token) {
+    try {
+      req.user = verifyToken(token);
+    } catch {
+      req.user = null;
+    }
+  } else {
+    req.user = null;
+  }
+  return next();
+}
+
+/**
  * Middleware factory: Restricts endpoint access to specific roles
  */
 function authorize(...allowedRoles) {
@@ -68,6 +87,7 @@ async function checkCourseOwnership(req, res, next) {
 
 module.exports = {
   authenticate,
+  optionalAuthenticate,
   authenticateToken: authenticate,
   authorize,
   requireRole: authorize,

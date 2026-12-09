@@ -1,4 +1,4 @@
-# EduStream LMS
+# LearnFlow
 
 A modern, responsive Learning Management System built with **React 18**, **Vite**, **React Router 6**, and an **Express + MongoDB (Mongoose)** backend with JWT authentication.
 
@@ -55,7 +55,7 @@ cd server && npm install && cd ..
 ```bash
 npm run seed
 ```
-Provisions default Instructor (`you@email.com` / `12344`) and Student (`aryankanas2005@gmail.com` / `1234`) with bcrypt hashed passwords.
+Provisions default Instructor (`you@email.com` / `12344`) and Student with bcrypt hashed passwords.
 
 ### 3. Run Both Express Server & React Frontend Concurrently (Recommended)
 ```bash

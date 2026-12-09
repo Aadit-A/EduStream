@@ -1,0 +1,229 @@
+const nodemailer = require("nodemailer");
+const {
+  GMAIL_USER,
+  GMAIL_APP_PASSWORD,
+  EMAIL_FROM,
+  SMTP_HOST,
+  SMTP_PORT,
+  SMTP_SECURE,
+  CLIENT_ORIGIN,
+  NODE_ENV,
+  OTP_EXPIRY_MINUTES,
+} = require("../config/env");
+
+/**
+ * Escapes HTML special characters for safe interpolation in email templates.
+ */
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Builds an email service instance using Gmail SMTP (supports transporter injection for tests).
+ */
+function createEmailService(config = {}) {
+  const gmailUser = config.gmailUser !== undefined ? config.gmailUser : GMAIL_USER;
+  const gmailAppPassword =
+    config.gmailAppPassword !== undefined ? config.gmailAppPassword : GMAIL_APP_PASSWORD;
+  const fromEmail =
+    config.fromEmail || EMAIL_FROM || (gmailUser ? `LearnFlow <${gmailUser}>` : "");
+  const smtpHost = config.smtpHost || SMTP_HOST;
+  const smtpPort = config.smtpPort || SMTP_PORT;
+  const smtpSecure = config.smtpSecure !== undefined ? config.smtpSecure : SMTP_SECURE;
+  const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
+  const nodeEnv = config.nodeEnv || NODE_ENV;
+  const expiryMinutes = config.expiryMinutes || OTP_EXPIRY_MINUTES;
+
+  let transporter = config.transporter || null;
+  if (!transporter && gmailUser && gmailAppPassword) {
+    transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      auth: {
+        user: gmailUser,
+        pass: gmailAppPassword.replace(/\s+/g, ""),
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    });
+  }
+
+  async function dispatchEmail({ to, subject, html, text, devNote }) {
+    if (!transporter) {
+      if (nodeEnv === "production") {
+        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured.");
+      }
+      console.warn(
+        `[EMAIL DEV FALLBACK] Gmail SMTP credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
+      );
+      return { messageId: "dev-fallback", mocked: true };
+    }
+
+    const info = await transporter.sendMail({
+      from: fromEmail,
+      to,
+      subject,
+      html,
+      text,
+    });
+
+    return info;
+  }
+
+  async function sendOtpEmail({ to, name, otp, purpose }) {
+    const isRegister = purpose === "register";
+    const isReset = purpose === "reset";
+    const safeName = escapeHtml(name || "there");
+    const safeOtp = escapeHtml(otp);
+    const subject = isRegister
+      ? "Verify your LearnFlow account"
+      : isReset
+      ? "Reset your LearnFlow password"
+      : "Your LearnFlow login verification code";
+    const heading = isRegister
+      ? "Verify Your Email"
+      : isReset
+      ? "Password Reset Code"
+      : "Login Verification Code";
+    const intro = isRegister
+      ? "Use the one-time verification code below to complete your LearnFlow registration:"
+      : isReset
+      ? "Use the one-time verification code below to reset your LearnFlow password:"
+      : "Use the one-time verification code below to finish signing in to your LearnFlow account:";
+
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow</p>
+        <h2 style="margin: 0 0 12px; font-size: 22px;">${heading}</h2>
+        <p style="margin: 0 0 16px; color: #334155;">Hi ${safeName},</p>
+        <p style="margin: 0 0 20px; color: #334155;">${intro}</p>
+        <div style="text-align: center; margin: 24px 0; padding: 16px; background: #f8fafc; border: 1px dashed #94a3b8; border-radius: 10px;">
+          <span style="font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #0f172a; font-family: monospace;">${safeOtp}</span>
+        </div>
+        <p style="margin: 0 0 8px; font-size: 14px; color: #475569;">This code expires in <strong>${expiryMinutes} minutes</strong>.</p>
+        <p style="margin: 0; font-size: 13px; color: #64748b;">If you did not request this code, you can safely ignore this email.</p>
+      </div>
+    `;
+
+    const text = `Hi ${name || "there"},\n\n${intro}\n\nVerification Code: ${otp}\n\nThis code expires in ${expiryMinutes} minutes. If you did not request this, you can safely ignore this email.`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+      devNote: `OTP=${otp}`,
+    });
+  }
+
+  async function sendWelcomeEmail({ to, name, role }) {
+    const safeName = escapeHtml(name || "Learner");
+    const primaryOrigin = String(clientOrigin || "").split(",")[0].trim().replace(/\/+$/, "");
+    const isInstructor = role === "instructor";
+    const dashboardUrl = isInstructor ? `${primaryOrigin}/instructor` : `${primaryOrigin}/courses`;
+    const ctaLabel = isInstructor ? "Open Instructor Panel" : "Browse Courses";
+    const roleSummary = isInstructor
+      ? "You can now create, edit, and publish courses for students on LearnFlow."
+      : "You can now explore published courses and start learning on LearnFlow.";
+
+    const subject = "Welcome to LearnFlow!";
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow</p>
+        <h2 style="margin: 0 0 12px; font-size: 22px;">Welcome aboard, ${safeName}!</h2>
+        <p style="margin: 0 0 16px; color: #334155;">Your email is verified and your <strong>${escapeHtml(role || "student")}</strong> account is ready.</p>
+        <p style="margin: 0 0 24px; color: #334155;">${roleSummary}</p>
+        <a href="${escapeHtml(dashboardUrl)}" style="display: inline-block; padding: 12px 20px; background: #0f172a; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600;">${ctaLabel}</a>
+        <p style="margin: 24px 0 0; font-size: 13px; color: #64748b;">Happy learning,<br/>The LearnFlow Team</p>
+      </div>
+    `;
+
+    const text = `Welcome aboard, ${name || "Learner"}!\n\nYour email is verified and your ${role || "student"} account is ready. ${roleSummary}\n\nGet started: ${dashboardUrl}`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+    });
+  }
+
+  async function sendNewVideoEmail({ to, name, courseTitle, videoTitle, courseId }) {
+    const safeName = escapeHtml(name || "Student");
+    const safeCourse = escapeHtml(courseTitle);
+    const safeVideo = escapeHtml(videoTitle);
+    const primaryOrigin = String(clientOrigin || "").split(",")[0].trim().replace(/\/+$/, "");
+    const courseUrl = `${primaryOrigin}/course-details?id=${encodeURIComponent(courseId)}`;
+    const subject = `New video in ${courseTitle}: ${videoTitle}`;
+
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow</p>
+        <h2 style="margin: 0 0 12px; font-size: 20px;">New Course Video Published</h2>
+        <p style="margin: 0 0 12px; color: #334155;">Hi ${safeName},</p>
+        <p style="margin: 0 0 20px; color: #334155;">Your instructor just published a new video <strong>"${safeVideo}"</strong> in <strong>${safeCourse}</strong>.</p>
+        <a href="${escapeHtml(courseUrl)}" style="display: inline-block; padding: 12px 20px; background: #0f172a; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600;">Watch Now</a>
+      </div>
+    `;
+
+    const text = `Hi ${name || "Student"},\n\nA new video "${videoTitle}" was published in "${courseTitle}".\n\nWatch now: ${courseUrl}`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+    });
+  }
+
+  async function sendPasswordResetEmail({ to, name }) {
+    const safeName = escapeHtml(name || "there");
+    const primaryOrigin = String(clientOrigin || "").split(",")[0].trim().replace(/\/+$/, "");
+    const loginUrl = `${primaryOrigin}/login`;
+    const subject = "Your LearnFlow password was reset";
+
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow</p>
+        <h2 style="margin: 0 0 12px; font-size: 20px;">Password Reset Successful</h2>
+        <p style="margin: 0 0 12px; color: #334155;">Hi ${safeName},</p>
+        <p style="margin: 0 0 20px; color: #334155;">Your LearnFlow account password has been successfully updated. You can now sign in with your new password.</p>
+        <a href="${escapeHtml(loginUrl)}" style="display: inline-block; padding: 12px 20px; background: #0f172a; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600;">Go to Login</a>
+        <p style="margin: 24px 0 0; font-size: 13px; color: #64748b;">If you did not make this change, please contact an administrator immediately.</p>
+      </div>
+    `;
+
+    const text = `Hi ${name || "there"},\n\nYour LearnFlow account password has been successfully reset. You can now log in at ${loginUrl}.`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+    });
+  }
+
+  return {
+    sendOtpEmail,
+    sendWelcomeEmail,
+    sendNewVideoEmail,
+    sendPasswordResetEmail,
+  };
+}
+
+const defaultEmailService = createEmailService();
+
+module.exports = {
+  createEmailService,
+  sendOtpEmail: defaultEmailService.sendOtpEmail,
+  sendWelcomeEmail: defaultEmailService.sendWelcomeEmail,
+  sendNewVideoEmail: defaultEmailService.sendNewVideoEmail,
+  sendPasswordResetEmail: defaultEmailService.sendPasswordResetEmail,
+};

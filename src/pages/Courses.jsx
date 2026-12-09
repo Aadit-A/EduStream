@@ -1,26 +1,118 @@
-import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { apiGet } from "../api/api.js";
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { apiGet, apiPost } from "../api/api.js";
+import { useAuth } from "../context/AuthContext.jsx";
+import CourseShelf from "../components/CourseShelf.jsx";
+import CourseCatalog from "../components/CourseCatalog.jsx";
+import LoadingState from "../components/LoadingState.jsx";
+import CountUp from "../components/CountUp.jsx";
+import "../styles/archive.css";
 
 export default function Courses() {
-  const [courses, setCourses] = useState([]);
-  const [sortDirection, setSortDirection] = useState("az");
-  const [loading, setLoading] = useState(true);
+  const { currentUser, isLoggedIn } = useAuth();
   const navigate = useNavigate();
 
-  const fetchCourses = async () => {
+  const [courses, setCourses] = useState([]);
+  const [allCategories, setAllCategories] = useState([]);
+  const [enrollmentsByCourse, setEnrollmentsByCourse] = useState({});
+  const [sortDirection, setSortDirection] = useState("az");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [enrollingId, setEnrollingId] = useState(null);
+  const [enrollFeedback, setEnrollFeedback] = useState({ type: "", text: "" });
+
+  const fetchCourses = useCallback(async () => {
     setLoading(true);
-    const allCourses = await apiGet("/courses");
-    const published = (Array.isArray(allCourses) ? allCourses : []).filter(
-      (course) => course && course.status === "published"
-    );
-    setCourses(published);
-    setLoading(false);
-  };
+    setError("");
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set("search", searchQuery.trim());
+      if (selectedCategory !== "all") params.set("category", selectedCategory);
+      const qs = params.toString();
+
+      const allCourses = await apiGet(`/courses${qs ? `?${qs}` : ""}`);
+      if (!Array.isArray(allCourses)) {
+        throw new Error("Unable to load courses from the archive.");
+      }
+      const published = allCourses.filter(
+        (course) => course && course.status === "published"
+      );
+      setCourses(published);
+
+      // Keep full list of discovered categories when showing all
+      if (!searchQuery.trim() && selectedCategory === "all") {
+        const cats = Array.from(
+          new Set(published.map((c) => c.category).filter(Boolean))
+        ).sort();
+        setAllCategories(cats);
+      }
+    } catch (err) {
+      setError(err.message || "Something went wrong while loading courses.");
+      setCourses([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchQuery, selectedCategory]);
+
+  const fetchMyEnrollments = useCallback(async () => {
+    if (!isLoggedIn || currentUser?.role !== "student") {
+      setEnrollmentsByCourse({});
+      return;
+    }
+    const list = await apiGet("/courses/my-enrollments");
+    const map = {};
+    (Array.isArray(list) ? list : []).forEach((item) => {
+      const cId = item?.courseId?.id || item?.courseId?._id || item?.courseId;
+      if (cId) {
+        map[String(cId)] = item;
+      }
+    });
+    setEnrollmentsByCourse(map);
+  }, [isLoggedIn, currentUser]);
 
   useEffect(() => {
     fetchCourses();
-  }, []);
+  }, [fetchCourses]);
+
+  useEffect(() => {
+    fetchMyEnrollments();
+  }, [fetchMyEnrollments]);
+
+  const handleEnroll = async (course) => {
+    if (!isLoggedIn) {
+      navigate("/login");
+      return;
+    }
+
+    if (currentUser?.role !== "student") {
+      setEnrollFeedback({
+        type: "error",
+        text: "Only student accounts can enroll in courses.",
+      });
+      return;
+    }
+
+    setEnrollingId(course.id);
+    setEnrollFeedback({ type: "", text: "" });
+    const res = await apiPost(`/courses/${course.id}/enroll`, {});
+    setEnrollingId(null);
+
+    if (!res || !res.id) {
+      setEnrollFeedback({
+        type: "error",
+        text: res?.message || "Unable to enroll in this course.",
+      });
+      return;
+    }
+
+    setEnrollFeedback({
+      type: "success",
+      text: `Successfully enrolled in "${course.title}"!`,
+    });
+    await fetchMyEnrollments();
+  };
 
   const sortedCourses = [...courses].sort((a, b) => {
     const aTitle = (a.title || "").toLowerCase();
@@ -32,73 +124,71 @@ export default function Courses() {
   });
 
   return (
-    <main className="page-shell">
-      <section className="page-hero">
-        <p className="eyebrow">Student Portal</p>
-        <h1>Published Courses</h1>
-        <p>Explore the latest learning resources available to students.</p>
-      </section>
+    <main className="archive-page">
+      {/* Editorial Introduction */}
+      <header className="archive-intro">
+        <div>
+          <span className="archive-eyebrow">The Learning Archive · Student Portal</span>
+          <h1 className="archive-title">
+            A library of ideas. A world of knowledge.
+          </h1>
+          <p className="archive-subtitle">
+            Explore thoughtfully created courses and discover something worth learning.
+          </p>
+        </div>
 
-      <div className="sort-row">
-        <label htmlFor="sortCourses">Sort by title:</label>
-        <select
-          id="sortCourses"
-          value={sortDirection}
-          onChange={(e) => setSortDirection(e.target.value)}
+        <div className="archive-intro-meta" aria-label="Archive summary">
+          <strong>{loading ? "—" : <CountUp to={sortedCourses.length} />}</strong>
+          <span>{sortedCourses.length === 1 ? "Published Volume" : "Published Volumes"}</span>
+        </div>
+      </header>
+
+      {enrollFeedback.text && (
+        <div
+          className={enrollFeedback.type === "error" ? "error-banner" : "success-message"}
+          style={{ maxWidth: "1160px", margin: "1.25rem auto 0" }}
+          role="status"
         >
-          <option value="az">A-Z</option>
-          <option value="za">Z-A</option>
-        </select>
-      </div>
+          <p style={{ margin: 0 }}>{enrollFeedback.text}</p>
+        </div>
+      )}
 
-      <p id="courseCount" className="course-count">
-        Published Courses: {loading ? "..." : sortedCourses.length}
-      </p>
+      {error && (
+        <div className="archive-error-state" role="alert">
+          <h2 className="archive-error-title">Unable to reach the archive</h2>
+          <p className="archive-empty-message">{error}</p>
+          <button
+            type="button"
+            className="archive-retry-btn"
+            onClick={fetchCourses}
+          >
+            Try Again
+          </button>
+        </div>
+      )}
 
       {loading ? (
-        <div className="empty-state">
-          <p>Loading published courses...</p>
-        </div>
-      ) : sortedCourses.length === 0 ? (
-        <div className="empty-state">
-          <p>No published courses are available right now.</p>
-        </div>
+        <LoadingState message="Curating published volumes from the archive..." />
       ) : (
-        <section id="coursesContainer" className="courses-grid" aria-live="polite">
-          {sortedCourses.map((course) => {
-            const title = course.title || "Untitled Course";
-            const category = course.category || "General";
-            const description = course.description || "No description available.";
-            const courseId = encodeURIComponent(course.id || "");
+        <>
+          {/* Interactive 3D Curved Archive Shelf */}
+          <CourseShelf courses={sortedCourses} />
 
-            return (
-              <article
-                key={course.id}
-                className="course-card"
-                data-course-id={course.id || ""}
-              >
-                <div className="course-meta">
-                  <span className="course-tag">{category}</span>
-                </div>
-                <h2>{title}</h2>
-                <p className="course-description">{description}</p>
-                <Link
-                  to={`/course-details?id=${courseId}`}
-                  className="button secondary course-link"
-                  aria-label={`View details for ${course.id || ""}`}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      navigate(`/course-details?id=${courseId}`);
-                    }
-                  }}
-                >
-                  View Details
-                </Link>
-              </article>
-            );
-          })}
-        </section>
+          {/* Conventional Course Catalog with SpotlightCards, Search, Filter & Enroll */}
+          <CourseCatalog
+            courses={sortedCourses}
+            sortDirection={sortDirection}
+            onSortChange={setSortDirection}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
+            availableCategories={allCategories}
+            enrollmentsByCourse={enrollmentsByCourse}
+            enrollingId={enrollingId}
+            onEnroll={handleEnroll}
+          />
+        </>
       )}
     </main>
   );

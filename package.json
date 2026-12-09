@@ -1,5 +1,5 @@
 {
-  "name": "edustream-react",
+  "name": "learnflow-react",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -15,6 +15,7 @@
     "test:security": "node --test server/tests/security.test.js"
   },
   "dependencies": {
+    "animejs": "^5.0.1",
     "bcryptjs": "^3.0.3",
     "jsonwebtoken": "^9.0.3",
     "react": "^18.3.1",
