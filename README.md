@@ -39,6 +39,7 @@ A modern, responsive Learning Management System built with **React 18**, **Vite*
 │   ├── App.jsx                 # Route definitions
 │   ├── main.jsx                # React DOM mounting
 │   └── e2e_api_test.mjs        # API & Auth flow validation suite
+
 ```
 
 ---
@@ -90,3 +91,63 @@ npm test
 ```bash
 npm run build
 ```
+## Docker, CI, and deployment
+
+### Run locally with Docker Compose
+
+Create a `.env` file in the repository root with `MONGO_URI` for a development
+database and `JWT_SECRET`. Use `server/.env.example` as a reference for optional
+settings. Keep real values out of Git.
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Open the frontend at `http://127.0.0.1:8080`. The API is available at
+`http://127.0.0.1:3003`. Use `127.0.0.1` to match the configured browser origin.
+
+```powershell
+curl.exe -fsS http://127.0.0.1:3003/health
+docker compose exec -T redis redis-cli ping
+docker compose logs --tail 30 api
+```
+
+Expect the API to report `ok` and Redis to return `PONG`. To stop the stack,
+run `docker compose down`.
+
+### Verify the catalog cache
+
+Send two anonymous requests to `http://127.0.0.1:3003/courses` and inspect
+`X-Catalog-Cache`. A cold cache produces `MISS`, followed by `HIT`. Signed-in
+requests and requests with query parameters return `BYPASS`.
+
+Run `docker compose stop redis` and repeat the anonymous request. It should
+still return HTTP 200 with `BYPASS`. Restore Redis with
+`docker compose start redis`.
+
+### CI and Render
+
+The LearnFlow CI workflow builds the frontend, runs the backend tests, and
+builds both Docker images. Check the GitHub Actions run for the commit you
+intend to deploy.
+
+`render.yaml` defines a Docker-based API and a static frontend. Configure
+these values in Render:
+
+| Service | Variable | Value |
+| --- | --- | --- |
+| API | `MONGO_URI` | MongoDB connection for this environment |
+| API | `JWT_SECRET` | Secret for signing tokens |
+| API | `REDIS_URL` | Internal URL of the Render Key Value service |
+| API | `CLIENT_ORIGIN` | Public frontend origin |
+| Frontend | `VITE_API_BASE` | Public API base URL |
+
+Configure the existing SMTP variables if you want OTP delivery by email.
+After deployment, verify the API `/health` endpoint, open the frontend
+catalog, and confirm the browser loads courses. If a deployment fails,
+redeploy the previous known-good version of the affected Render service and
+repeat the smoke checks.
+
+Use a disposable database if you run the seed script. It deletes existing
+users, courses, and activity logs.

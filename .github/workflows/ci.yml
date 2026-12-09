@@ -1,0 +1,52 @@
+name: LearnFlow CI
+
+on:
+  push:
+    branches:
+      - main
+      - devops-caching
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install API dependencies
+        run: npm ci --prefix server
+
+      - name: Build the frontend
+        run: npm run build
+
+      - name: Run backend tests
+        run: node --test "server/tests/*.test.js"
+
+      - name: Build the API image
+        run: docker build -t learnflow-api:ci ./server
+
+      - name: Build the frontend image
+        run: >
+          docker build
+          --build-arg VITE_API_BASE=http://127.0.0.1:3003
+          -t learnflow-web:ci .

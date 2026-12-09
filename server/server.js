@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
 const { PORT, CLIENT_ORIGIN } = require("./config/env");
+const redisClient = require("./services/redisClient");
 // Middleware
 const requestLogger = require("./middleware/requestLogger");
 const notFound = require("./middleware/notFound");
@@ -69,6 +70,11 @@ app.use(errorHandler);  // Formats errors into consistent JSON
 let server;
 connectDB()
   .then(() => {
+    if (redisClient) {
+      redisClient.connect().catch((error) => {
+        console.warn("[REDIS] Could not start:", error.code || error.name);
+      });
+    }
     server = app.listen(PORT, () => {
       console.log(`[SERVER] LearnFlow running on http://localhost:${PORT}`);
     });
