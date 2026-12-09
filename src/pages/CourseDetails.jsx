@@ -8,6 +8,8 @@ import CourseCover from "../components/CourseCover.jsx";
 import BlurText from "../components/BlurText.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
 import SilkBackground from "../components/SilkBackground.jsx";
+import LessonSummaryPanel from "../components/LessonSummaryPanel.jsx";
+import StudentPracticeQuiz from "../components/StudentPracticeQuiz.jsx";
 
 export default function CourseDetails() {
   const [searchParams] = useSearchParams();
@@ -543,6 +545,9 @@ export default function CourseDetails() {
                       <h3 className="reading-lesson-title">{activeItem.title}</h3>
                     </div>
                     <div className="reading-lesson-body">{activeItem.content}</div>
+                    {activeItem.kind === "lesson" && (
+                      <LessonSummaryPanel key={activeItem.id} lessonId={activeItem.id} />
+                    )}
                     <div className="reading-lesson-footer">
                       <div className="actions" style={{ marginTop: 0 }}>
                         <button
@@ -608,6 +613,9 @@ export default function CourseDetails() {
                         <p className="eyebrow">Lesson Notes</p>
                         <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{activeItem.content}</p>
                       </div>
+                    )}
+                    {activeItem?.kind === "lesson" && (
+                      <LessonSummaryPanel key={activeItem.id} lessonId={activeItem.id} />
                     )}
                   </>
                 )}
@@ -740,6 +748,9 @@ export default function CourseDetails() {
         </section>
       )}
 
+      {!loading && !error && currentUser?.role === "student" && isEnrolled && lessons.length > 0 && (
+        <StudentPracticeQuiz courseId={course?.id || selectedCourseId} lessons={lessons} />
+      )}
       <p
         id="courseError"
         className={`success-message ${error ? "" : "hidden"}`}
@@ -764,3 +775,4 @@ export default function CourseDetails() {
     </main>
   );
 }
+
