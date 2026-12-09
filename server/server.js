@@ -20,6 +20,8 @@ const progressRoutes = require("./routes/progressRoutes");
 const certificateRoutes = require("./routes/certificateRoutes");
 const lessonRoutes = require("./routes/lessonRoutes");
 const quizRoutes = require("./routes/quizRoutes");
+const aiRoutes = require("./routes/aiRoutes");
+const studentAiQuizRoutes = require("./routes/studentAiQuizRoutes");
 const app = express();
 const allowedOrigins = String(CLIENT_ORIGIN || "")
   .split(",")
@@ -56,6 +58,8 @@ app.use("/progress", progressRoutes);
 app.use("/certificates", certificateRoutes);
 app.use("/lessons", lessonRoutes);
 app.use("/quizzes", quizRoutes);
+app.use("/ai", aiRoutes);
+app.use("/student-ai-quizzes", studentAiQuizRoutes);
 // Health check endpoints (used by Render and local probes)
 app.get("/", (req, res) => {
   res.json({ message: "LearnFlow API is running", status: "active" });
@@ -98,3 +102,4 @@ const handleGracefulShutdown = (signal) => {
 process.on("SIGINT", () => handleGracefulShutdown("SIGINT"));
 process.on("SIGTERM", () => handleGracefulShutdown("SIGTERM"));
 module.exports = app;
+

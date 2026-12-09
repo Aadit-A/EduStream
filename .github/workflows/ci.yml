@@ -42,6 +42,9 @@ jobs:
       - name: Run backend tests
         run: node --test "server/tests/*.test.js"
 
+      - name: Run AI Jest tests
+        run: npm run test:ai --prefix server
+
       - name: Build the API image
         run: docker build -t learnflow-api:ci ./server
 
