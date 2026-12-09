@@ -1,4 +1,4 @@
-require("dotenv").config();
+const { MONGO_URI } = require("./config/env");
 const mongoose = require("mongoose");
 const User = require("./models/User");
 const Course = require("./models/Course");
@@ -8,7 +8,7 @@ const ActivityLog = require("./models/ActivityLog");
 const seedDatabase = async () => {
   try {
     console.log("Connecting to MongoDB for seeding...");
-    await mongoose.connect(process.env.MONGO_URI);
+    await mongoose.connect(MONGO_URI);
     console.log("Connected successfully.");
 
     // Clear existing data
@@ -19,11 +19,13 @@ const seedDatabase = async () => {
 
     // 1. Create demo users (1 instructor, 1 student)
     console.log("Seeding users...");
+
     const instructor = await User.create({
       name: "Prof. Alan Turing",
       email: "you@email.com",
       password: "12344", // Matching default frontend test credentials
       role: "instructor",
+      isVerified: true,
     });
 
     const student = await User.create({
@@ -31,10 +33,20 @@ const seedDatabase = async () => {
       email: "aryankanas2005@gmail.com",
       password: "1234",
       role: "student",
+      isVerified: true,
+    });
+
+    const admin = await User.create({
+      name: "System Administrator",
+      email: "admin@edustream.com",
+      password: "Admin@1234",
+      role: "admin",
+      isVerified: true,
     });
 
     console.log(`Created Instructor: ${instructor.name} (${instructor.email})`);
     console.log(`Created Student: ${student.name} (${student.email})`);
+    console.log(`Created Admin: ${admin.name} (${admin.email})`);
 
     // 2. Create demo courses linked to instructor
     console.log("Seeding courses...");

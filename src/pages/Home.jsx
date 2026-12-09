@@ -1,57 +1,663 @@
-import React, { useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { animate, stagger } from "animejs";
 import { useAuth } from "../context/AuthContext.jsx";
+import { apiGet } from "../api/api.js";
+import CourseCover from "../components/CourseCover.jsx";
+import MaskedHeading from "../components/MaskedHeading.jsx";
+import SpecularButton from "../components/SpecularButton.jsx";
+import SpotlightCard from "../components/SpotlightCard.jsx";
+import SilkBackground from "../components/SilkBackground.jsx";
+import BlurText from "../components/BlurText.jsx";
+import CountUp from "../components/CountUp.jsx";
+import Magnet from "../components/Magnet.jsx";
+import "../styles/archive.css";
+
+const HEADLINE_WORDS = [
+  { text: "Knowledge,", italic: false },
+  { text: "curated", italic: true },
+  { text: "like", italic: false },
+  { text: "a", italic: false },
+  { text: "timeless", italic: false },
+  { text: "library.", italic: true },
+];
+
+const MARQUEE_ITEMS = [
+  "Interactive 3D Book Archive",
+  "Structured Week-by-Week Modules",
+  "Timed MCQ Assessments",
+  "LearnFlow Verified Certificates",
+  "Real-Time Cohort Analytics",
+  "Adaptive Streaming Lectures",
+];
 
 export default function Home() {
   const { currentUser, isLoggedIn, logout, loading } = useAuth();
   const navigate = useNavigate();
+  const heroRef = useRef(null);
+
+  // Guest / Archive showcase state
+  const [featuredCourses, setFeaturedCourses] = useState([]);
+  const [totalPublished, setTotalPublished] = useState(0);
+  const [categoryCount, setCategoryCount] = useState(0);
+
+  // Authenticated Student dashboard state
+  const [enrollments, setEnrollments] = useState([]);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
+
+  const fetchArchivePreview = useCallback(async () => {
+    const data = await apiGet("/courses");
+    if (!Array.isArray(data)) return;
+    const published = data.filter((c) => c && c.status === "published");
+    const uniqueCategories = new Set(
+      published.map((c) => (c.category || "General").trim())
+    );
+    setTotalPublished(published.length);
+    setCategoryCount(uniqueCategories.size);
+    setFeaturedCourses(published.slice(0, 3));
+  }, []);
+
+  const fetchStudentDashboard = useCallback(async () => {
+    if (!currentUser || currentUser.role !== "student") return;
+    setIsLoadingDashboard(true);
+    const myEnrollments = await apiGet("/courses/my-enrollments");
+    setEnrollments(Array.isArray(myEnrollments) ? myEnrollments : []);
+    setIsLoadingDashboard(false);
+  }, [currentUser]);
 
   useEffect(() => {
-    if (!loading && !isLoggedIn) {
-      navigate("/login");
+    fetchArchivePreview();
+  }, [fetchArchivePreview]);
+
+  useEffect(() => {
+    if (currentUser?.role === "student") {
+      fetchStudentDashboard();
     }
-  }, [isLoggedIn, loading, navigate]);
+  }, [currentUser, fetchStudentDashboard]);
+
+  // Anime.js split-text & staggered choreography for guest/landing view
+  useEffect(() => {
+    if (loading || isLoggedIn || !heroRef.current) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
+
+    const words = heroRef.current.querySelectorAll(".home-word");
+    if (words.length) {
+      animate(words, {
+        translateY: ["110%", "0%"],
+        opacity: [0, 1],
+        duration: 780,
+        delay: stagger(55),
+        ease: "outExpo",
+      });
+    }
+
+    const fadeItems = heroRef.current.querySelectorAll(".home-anim-fade");
+    if (fadeItems.length) {
+      animate(fadeItems, {
+        opacity: [0, 1],
+        translateY: [16, 0],
+        duration: 650,
+        delay: stagger(75, { start: 220 }),
+        ease: "outCubic",
+      });
+    }
+  }, [loading, isLoggedIn]);
+
+  useEffect(() => {
+    if (featuredCourses.length === 0 || isLoggedIn || !heroRef.current) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
+
+    const books = heroRef.current.querySelectorAll(".home-fan-book");
+    if (books.length) {
+      animate(books, {
+        opacity: [0, 1],
+        duration: 720,
+        delay: stagger(90, { start: 120 }),
+        ease: "outExpo",
+      });
+    }
+  }, [featuredCourses.length, isLoggedIn]);
 
   const handleLogout = () => {
     logout();
     navigate("/login");
   };
 
-  if (loading || !currentUser) {
+  if (loading) {
     return (
-      <main className="page-shell">
-        <p className="placeholder-text">Loading session...</p>
+      <main className="home-archive">
+        <p className="archive-loading-text">Opening the archive...</p>
       </main>
     );
   }
 
-  return (
-    <main className="page-shell" id="protectedDashboard">
-      <section className="intro-card">
-        <p className="eyebrow">Authenticated area</p>
-        <h1 id="welcomeMessage">Welcome, {currentUser.name}</h1>
-        <p id="roleMessage">Role: {currentUser.role}</p>
-        <p id="sessionStatusText">Logged in: Yes</p>
+  // ── GUEST / PUBLIC LEARNING ARCHIVE ENTRANCE ─────────────────────────
+  if (!isLoggedIn || !currentUser) {
+    return (
+      <main ref={heroRef} className="home-archive">
+        <section className="home-hero">
+          <div>
+            <div className="pulse-beacon-pill home-anim-fade">
+              <span className="pulse-beacon-ring" aria-hidden="true" />
+              <span>LIVE · THE LEARNING ARCHIVE</span>
+            </div>
 
-        <div className="actions" style={{ marginTop: "1.5rem" }}>
-          {currentUser.role === "instructor" ? (
-            <Link to="/instructor" className="button" style={{ textDecoration: "none" }}>
-              Go to Instructor Panel
-            </Link>
-          ) : (
-            <Link to="/courses" className="button" style={{ textDecoration: "none" }}>
-              Browse Courses
-            </Link>
-          )}
-          <button
-            type="button"
-            className="button secondary"
-            id="logoutButton"
-            onClick={handleLogout}
+            <h1 className="home-headline">
+              {HEADLINE_WORDS.map((word, i) => (
+                <span key={i} className="home-word-mask">
+                  <span
+                    className={`home-word ${word.italic ? "home-headline-italic" : ""}`}
+                  >
+                    {word.text}
+                  </span>
+                </span>
+              ))}
+            </h1>
+
+            <p className="home-lead home-anim-fade">
+              An editorial digital library where instructors publish structured
+              readings, video lectures, and timed quizzes, and students explore
+              curated volumes in an interactive 3D archive.
+            </p>
+
+            <div className="home-actions home-anim-fade">
+              <Magnet padding={36} magnetStrength={0.18}>
+                <SpecularButton
+                  to="/courses"
+                  size="lg"
+                  radius={6}
+                  tint="#1F3FB0"
+                  tintOpacity={0.22}
+                  textColor="#F4F2ED"
+                  lineColor="#8DA8FF"
+                  baseColor="#17181C"
+                  followMouse
+                  proximity={240}
+                >
+                  Explore the Archive <span aria-hidden="true">→</span>
+                </SpecularButton>
+              </Magnet>
+              <Link to="/login" className="home-btn-secondary">
+                Sign In
+              </Link>
+              <Link to="/register" className="home-btn-secondary">
+                Create Account
+              </Link>
+            </div>
+          </div>
+
+          <div className="home-showcase home-anim-fade" aria-label="Featured volumes">
+            <div className="home-showcase-halo" aria-hidden="true" />
+            {featuredCourses.length > 0 ? (
+              <div className="home-fan-stage is-floating">
+                {featuredCourses.map((course, idx) => {
+                  const fanClass =
+                    featuredCourses.length === 1 ? "fan-single" : `fan-${idx}`;
+                  return (
+                    <button
+                      key={course.id}
+                      type="button"
+                      className={`home-fan-book ${fanClass}`}
+                      onClick={() =>
+                        navigate(
+                          `/course-details?id=${encodeURIComponent(course.id || "")}`
+                        )
+                      }
+                      aria-label={`Open ${course.title}`}
+                    >
+                      <CourseCover
+                        title={course.title || "Untitled Course"}
+                        category={course.category || "General"}
+                        editionNumber={idx + 1}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="home-seal-card">
+                <span className="archive-eyebrow">Archive Status</span>
+                <h2 className="archive-empty-title">Ready for first edition</h2>
+                <p className="archive-empty-message">
+                  Published courses will appear here automatically.
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Infinite Kinetic Discipline Ticker */}
+        <section className="home-marquee-wrap" aria-label="Platform highlights">
+          <div className="home-marquee-track">
+            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
+              <span key={idx} className="home-marquee-item">
+                <span className="home-marquee-dot" aria-hidden="true" />
+                {item}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        {/* Watermelon Bento Metric Strip */}
+        <section className="home-bento-metrics home-anim-fade" aria-label="Archive statistics">
+          <SpotlightCard
+            as="div"
+            theme="dark"
+            spotlightColor="#4D7CFE"
+            intensity={0.22}
+            borderGlow={0.7}
+            className="bento-metric-card bento-metric-featured"
           >
-            Logout
-          </button>
+            <SilkBackground speed={1.1} />
+            <div className="bento-metric-content">
+              <div className="bento-metric-top">
+                <span className="bento-kicker">INDEXED VOLUMES</span>
+                <span className="pulse-beacon-dot" aria-hidden="true" />
+              </div>
+              <strong className="bento-metric-num is-light">
+                <CountUp to={totalPublished} />
+              </strong>
+              <span className="bento-metric-label is-light">
+                Published Courses Ready to Read &amp; Stream
+              </span>
+            </div>
+          </SpotlightCard>
+
+          <SpotlightCard
+            as="div"
+            theme="light"
+            spotlightColor="#1F3FB0"
+            intensity={0.14}
+            borderGlow={0.65}
+            className="bento-metric-card"
+          >
+            <div className="bento-metric-top">
+              <span className="bento-kicker">DISCIPLINES</span>
+              <span className="bento-chip">LIVE</span>
+            </div>
+            <strong className="bento-metric-num">
+              <CountUp to={categoryCount} />
+            </strong>
+            <span className="bento-metric-label">
+              Active Academic Disciplines Across the Archive
+            </span>
+          </SpotlightCard>
+
+          <SpotlightCard
+            as="div"
+            theme="light"
+            spotlightColor="#1F3FB0"
+            intensity={0.14}
+            borderGlow={0.65}
+            className="bento-metric-card"
+          >
+            <div className="bento-metric-top">
+              <span className="bento-kicker">ACCESS STUDIO</span>
+              <span className="bento-chip">JWT + OTP</span>
+            </div>
+            <strong className="bento-metric-num">
+              <CountUp to={3} />
+            </strong>
+            <span className="bento-metric-label">
+              Verified Roles (Student, Instructor, Admin)
+            </span>
+          </SpotlightCard>
+        </section>
+
+        <section
+          style={{
+            padding: "2.75rem 0 1.25rem",
+            borderBottom: "1px solid var(--archive-border)",
+          }}
+          aria-label="Archive manifesto"
+        >
+          <MaskedHeading
+            as="h2"
+            text="A living library of open knowledge."
+            mediaType="image"
+            fillScale={1.25}
+            parallax={28}
+            reveal="scale"
+            trigger="view"
+            spotlight
+            spotlightRadius={180}
+            outline
+            className="home-manifesto-heading"
+          />
+        </section>
+
+        {/* Watermelon Bento Interactive Feature Pillars */}
+        <section className="home-pillars-bento home-anim-fade" aria-label="Platform capabilities">
+          <SpotlightCard
+            as="article"
+            theme="light"
+            spotlightColor="#1F3FB0"
+            intensity={0.12}
+            borderGlow={0.6}
+            className="bento-feature-card"
+          >
+            <div className="bento-feature-header">
+              <span className="archive-eyebrow" style={{ marginBottom: 0 }}>
+                For Students
+              </span>
+              <span className="pulse-beacon-inline">
+                <span className="pulse-beacon-dot" aria-hidden="true" />
+                CERTIFIED TRACK
+              </span>
+            </div>
+
+            <h2 className="home-pillar-title">
+              Browse, Learn &amp; Earn Certificates
+            </h2>
+            <p className="home-pillar-text">
+              Explore published volumes along our 3D curved archive, study
+              structured readings and video lectures, test yourself on timed MCQ
+              quizzes, and earn LearnFlow Verified Certificates.
+            </p>
+
+            {/* Mini Live Bento UI Preview */}
+            <div className="bento-preview-widget" aria-hidden="true">
+              <div className="bento-preview-row">
+                <span className="bento-preview-label">
+                  Module Progress · Week 04
+                </span>
+                <span className="bento-preview-value">84%</span>
+              </div>
+              <div className="bento-preview-bar">
+                <span className="bento-preview-bar-fill" />
+              </div>
+              <div className="bento-preview-foot">
+                <span className="bento-preview-tag">LearnFlow Verified Seal</span>
+                <span className="bento-preview-status">Unlocked on 100%</span>
+              </div>
+            </div>
+
+            <Link to="/courses" className="home-pillar-link">
+              Open Student Library →
+            </Link>
+          </SpotlightCard>
+
+          <SpotlightCard
+            as="article"
+            theme="dark"
+            spotlightColor="#60A5FA"
+            intensity={0.18}
+            borderGlow={0.65}
+            className="bento-feature-card bento-feature-dark"
+          >
+            <div className="bento-feature-header">
+              <span className="bento-kicker">For Instructors</span>
+              <span className="bento-timer-chip">
+                <span className="pulse-beacon-dot is-cyan" aria-hidden="true" />
+                QUIZ ENGINE
+              </span>
+            </div>
+
+            <h2 className="home-pillar-title is-light">
+              Author, Teach &amp; Track Progress
+            </h2>
+            <p className="home-pillar-text is-light">
+              Draft courses privately, build Coursera-style module readings,
+              upload streaming videos, craft timed MCQ quizzes with
+              explanations, and monitor student completion rates.
+            </p>
+
+            {/* Mini Live Quiz & Analytics Preview */}
+            <div className="bento-preview-widget is-dark" aria-hidden="true">
+              <div className="bento-preview-row">
+                <span className="bento-preview-label is-light">
+                  Timed Assessment · Live Cohort
+                </span>
+                <span className="bento-preview-pill">15:00 Timer</span>
+              </div>
+              <div className="bento-quiz-mini-opts">
+                <span className="bento-mini-opt is-active">
+                  A · Asymptotic O(log n)
+                </span>
+                <span className="bento-mini-opt">B · Linear O(n)</span>
+              </div>
+              <div className="bento-preview-foot">
+                <span className="bento-preview-label is-light">
+                  Instant Rationale + Score Sync
+                </span>
+              </div>
+            </div>
+
+            <Link to="/login" className="home-pillar-link is-light">
+              Sign In as Instructor →
+            </Link>
+          </SpotlightCard>
+        </section>
+      </main>
+    );
+  }
+
+  // ── INSTRUCTOR / ADMIN AUTHENTICATED FOLIO ───────────────────────────
+  if (currentUser.role !== "student") {
+    return (
+      <main className="home-archive" id="protectedDashboard">
+        <section className="course-masthead" style={{ maxWidth: "820px", margin: "1.5rem auto" }}>
+          <SilkBackground />
+          <div className="course-masthead-inner">
+            <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "0.9rem" }}>
+              <span className="pulse-beacon-ring" aria-hidden="true" />
+              <span>AUTHENTICATED {currentUser.role.toUpperCase()} STUDIO</span>
+            </div>
+
+            <div className="home-session-top">
+              <BlurText
+                as="h1"
+                id="welcomeMessage"
+                text={`Welcome, ${currentUser.name}`}
+                className="masthead-title"
+              />
+              <span className="badge masthead-count-pill">{currentUser.role}</span>
+            </div>
+
+            <div className="home-session-meta" style={{ color: "rgba(244, 242, 237, 0.78)" }}>
+              <span id="roleMessage">Role: {currentUser.role}</span>
+              <span id="sessionStatusText">Logged in: Yes</span>
+            </div>
+
+            <div className="home-actions">
+              <SpecularButton
+                to={currentUser.role === "admin" ? "/admin" : "/instructor"}
+                size="lg"
+                radius={6}
+                tint="#38BDF8"
+                tintOpacity={0.22}
+                textColor="#111626"
+                lineColor="#FFFFFF"
+                baseColor="#F4F2ED"
+                followMouse
+                proximity={220}
+              >
+                {currentUser.role === "admin"
+                  ? "Go to Admin Panel →"
+                  : "Go to Instructor Panel →"}
+              </SpecularButton>
+
+              <Link to="/profile" className="button secondary">
+                Profile &amp; Settings
+              </Link>
+
+              <button
+                type="button"
+                id="logoutButton"
+                className="button secondary"
+                onClick={handleLogout}
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  // ── AUTHENTICATED STUDENT ARCHIVE WORKSPACE ──────────────────────────
+  const publishedEnrollments = enrollments.filter(
+    (e) => e.courseId && e.courseId.status === "published"
+  );
+  const activeCount = publishedEnrollments.filter((e) => e.hasAccess).length;
+
+  return (
+    <main className="page-shell home-shell" id="protectedDashboard">
+      <section className="course-masthead student-hero-masthead">
+        <SilkBackground />
+        <div className="course-masthead-inner student-masthead-grid">
+          <div>
+            <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "0.75rem" }}>
+              <span className="pulse-beacon-ring" aria-hidden="true" />
+              <span>ACTIVE LEARNING WORKSPACE</span>
+            </div>
+            <BlurText
+              as="h1"
+              id="welcomeMessage"
+              text={`Welcome, ${currentUser.name}`}
+              className="masthead-title"
+            />
+            <p id="roleMessage" className="masthead-desc">
+              Role: {currentUser.role} · Enrolled Volumes:{" "}
+              <strong>{publishedEnrollments.length}</strong> · Active Access:{" "}
+              <strong>{activeCount}</strong>
+            </p>
+          </div>
+
+          <div className="actions" style={{ marginTop: 0 }}>
+            <Magnet padding={28} magnetStrength={0.14}>
+              <SpecularButton
+                to="/courses"
+                size="md"
+                radius={6}
+                tint="#38BDF8"
+                tintOpacity={0.2}
+                textColor="#111626"
+                lineColor="#FFFFFF"
+                baseColor="#F4F2ED"
+                followMouse
+                proximity={200}
+              >
+                Browse All Courses →
+              </SpecularButton>
+            </Magnet>
+            <button
+              type="button"
+              className="button secondary"
+              id="logoutButton"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </div>
         </div>
+      </section>
+
+      {/* SECTION 1: MY ENROLLED COURSES */}
+      <section className="dashboard-section" aria-labelledby="enrolledCoursesHeading">
+        <div className="section-header-row">
+          <div>
+            <p className="eyebrow">My Learning</p>
+            <h2 id="enrolledCoursesHeading" style={{ margin: 0 }}>
+              My Enrolled Courses ({publishedEnrollments.length})
+            </h2>
+          </div>
+          <Link
+            to="/courses"
+            className="button secondary"
+            style={{ textDecoration: "none" }}
+          >
+            Explore More Courses
+          </Link>
+        </div>
+
+        {isLoadingDashboard ? (
+          <div className="empty-state">
+            <p>Loading your enrolled courses...</p>
+          </div>
+        ) : publishedEnrollments.length === 0 ? (
+          <div className="empty-state">
+            <p>You have not enrolled in any published courses yet.</p>
+            <Link
+              to="/courses"
+              className="button"
+              style={{ marginTop: "1rem", textDecoration: "none" }}
+            >
+              Browse Published Courses
+            </Link>
+          </div>
+        ) : (
+          <div className="courses-grid">
+            {publishedEnrollments.map((enrollment, idx) => {
+              const course = enrollment.courseId;
+              const courseUrl = `/course-details?id=${encodeURIComponent(course.id)}`;
+              return (
+                <SpotlightCard
+                  key={enrollment.id}
+                  as="article"
+                  theme="light"
+                  spotlightColor="#1F3FB0"
+                  intensity={0.12}
+                  borderGlow={0.65}
+                  className="catalog-card"
+                >
+                  <Link
+                    to={courseUrl}
+                    className="catalog-card-cover-link"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  >
+                    <div className="catalog-card-cover-frame">
+                      <CourseCover
+                        title={course.title || "Untitled Course"}
+                        category={course.category || "General"}
+                        editionNumber={idx + 1}
+                      />
+                    </div>
+                  </Link>
+
+                  <div className="catalog-card-body">
+                    <div className="catalog-card-meta">
+                      <span className="catalog-card-category">
+                        {course.category || "General"}
+                      </span>
+                      <span
+                        className={`badge ${
+                          enrollment.hasAccess ? "badge-published" : "badge-draft"
+                        }`}
+                      >
+                        {enrollment.hasAccess && (
+                          <span className="pulse-beacon-dot is-green" aria-hidden="true" />
+                        )}
+                        {enrollment.hasAccess ? "Active Access" : "Access Revoked"}
+                      </span>
+                    </div>
+                    <h3 className="catalog-card-title">{course.title}</h3>
+                    <p className="catalog-card-description">
+                      {course.description || "No description available."}
+                    </p>
+                    <p className="catalog-card-videos">
+                      Published Videos:{" "}
+                      <strong>{course.publishedVideoCount || 0}</strong>
+                    </p>
+                    <div className="catalog-card-actions">
+                      <Link to={courseUrl} className="catalog-enroll-btn is-open">
+                        Open Course →
+                      </Link>
+                    </div>
+                  </div>
+                </SpotlightCard>
+              );
+            })}
+          </div>
+        )}
       </section>
     </main>
   );

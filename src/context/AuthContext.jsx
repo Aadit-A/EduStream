@@ -4,6 +4,8 @@ import {
   isLoggedIn as checkIsLoggedIn,
   loginUser,
   registerUser,
+  verifyOtp as verifyOtpService,
+  resendOtp as resendOtpService,
   logoutUser as rawLogoutUser,
 } from "../services/auth.js";
 
@@ -38,6 +40,18 @@ export function AuthProvider({ children }) {
     return result;
   };
 
+  const verifyOtp = async (email, otp, purpose) => {
+    const result = await verifyOtpService(email, otp, purpose);
+    if (result.success && result.user) {
+      setCurrentUser(result.user);
+    }
+    return result;
+  };
+
+  const resendOtp = async (email, purpose) => {
+    return await resendOtpService(email, purpose);
+  };
+
   const logout = () => {
     rawLogoutUser(false);
     setCurrentUser(null);
@@ -49,6 +63,8 @@ export function AuthProvider({ children }) {
     isLoggedIn: Boolean(currentUser),
     login,
     register,
+    verifyOtp,
+    resendOtp,
     logout,
     loading,
   };
