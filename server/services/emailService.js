@@ -1,6 +1,6 @@
 const {
-  BREVO_API_KEY,
-  BREVO_FROM_EMAIL,
+  RESEND_API_KEY,
+  RESEND_FROM_EMAIL,
   EMAIL_FROM,
   CLIENT_ORIGIN,
   NODE_ENV,
@@ -19,67 +19,51 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function parseSenderAddress(rawSender) {
-  const match = String(rawSender || "").match(/^(.*?)<([^>]+)>$/);
-  if (match) {
-    return {
-      name: match[1].trim().replace(/^["']|["']$/g, "") || "LearnFlow",
-      email: match[2].trim(),
-    };
-  }
-  return {
-    name: "LearnFlow",
-    email: String(rawSender || "").trim(),
-  };
-}
-
 /**
- * Builds an email service instance using Brevo Transactional Email HTTPS API
+ * Builds an email service instance using Resend Transactional Email HTTPS API
  * (supports fetchImpl injection for unit tests).
  */
 function createEmailService(config = {}) {
-  const brevoApiKey =
-    config.brevoApiKey !== undefined ? config.brevoApiKey : BREVO_API_KEY;
+  const resendApiKey =
+    config.resendApiKey !== undefined ? config.resendApiKey : RESEND_API_KEY;
   const fromEmail =
     config.fromEmail ||
-    config.brevoFromEmail ||
-    BREVO_FROM_EMAIL ||
+    config.resendFromEmail ||
+    RESEND_FROM_EMAIL ||
     EMAIL_FROM ||
-    "LearnFlow <noreply@learnflow.app>";
+    "LearnFlow <onboarding@resend.dev>";
   const fetchImpl = config.fetchImpl || globalThis.fetch;
   const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
   const nodeEnv = config.nodeEnv || NODE_ENV;
   const expiryMinutes = config.expiryMinutes || OTP_EXPIRY_MINUTES;
 
   async function dispatchEmail({ to, subject, html, text, devNote }) {
-    if (!brevoApiKey) {
+    if (!resendApiKey) {
       if (nodeEnv === "production") {
-        throw new Error("BREVO_API_KEY must be configured.");
+        throw new Error("RESEND_API_KEY must be configured.");
       }
       console.warn(
-        `[EMAIL DEV FALLBACK] BREVO_API_KEY not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
+        `[EMAIL DEV FALLBACK] RESEND_API_KEY not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
       );
       return { messageId: "dev-fallback", mocked: true };
     }
 
     if (typeof fetchImpl !== "function") {
-      throw new Error("Global fetch is unavailable for Brevo API.");
+      throw new Error("Global fetch is unavailable for Resend API.");
     }
 
-    const sender = parseSenderAddress(fromEmail);
-    const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+    const response = await fetchImpl("https://api.resend.com/emails", {
       method: "POST",
       headers: {
-        "api-key": brevoApiKey,
+        Authorization: `Bearer ${resendApiKey}`,
         "Content-Type": "application/json",
-        Accept: "application/json",
       },
       body: JSON.stringify({
-        sender,
-        to: [{ email: to }],
+        from: fromEmail,
+        to: [to],
         subject,
-        htmlContent: html,
-        textContent: text,
+        html,
+        text,
       }),
       signal:
         typeof AbortSignal !== "undefined" && AbortSignal.timeout
@@ -89,13 +73,13 @@ function createEmailService(config = {}) {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const errMsg = data?.message || `Brevo HTTP ${response.status}`;
+      const errMsg = data?.message || data?.error?.message || `Resend HTTP ${response.status}`;
       throw new Error(errMsg);
     }
 
     return {
-      messageId: data.messageId || "brevo-sent",
-      provider: "brevo",
+      messageId: data.id || "resend-sent",
+      provider: "resend",
     };
   }
 
