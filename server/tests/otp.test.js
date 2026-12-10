@@ -37,19 +37,22 @@ test("2. hashes and verifies OTP bound to email and purpose", () => {
   );
 });
 
-test("3. emailService sends OTP email via Gmail SMTP transporter with 5-minute expiry and escaped HTML", async () => {
+test("3. emailService sends OTP email via Brevo HTTPS API with 5-minute expiry and escaped HTML", async () => {
   const sentPayloads = [];
-  const mockTransporter = {
-    sendMail: async (payload) => {
-      sentPayloads.push(payload);
-      return { messageId: "smtp_otp_123" };
-    },
+  const mockFetch = async (url, options) => {
+    sentPayloads.push({ url, options, body: JSON.parse(options.body) });
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: "brevo_otp_123" }),
+    };
   };
 
   const service = createEmailService({
+    brevoApiKey: "xkeysib-test-123",
     fromEmail: "LearnFlow <sender@gmail.com>",
     expiryMinutes: 5,
-    transporter: mockTransporter,
+    fetchImpl: mockFetch,
   });
 
   const result = await service.sendOtpEmail({
@@ -59,29 +62,35 @@ test("3. emailService sends OTP email via Gmail SMTP transporter with 5-minute e
     purpose: "register",
   });
 
-  assert.equal(result.messageId, "smtp_otp_123");
+  assert.equal(result.messageId, "brevo_otp_123");
+  assert.equal(result.provider, "brevo");
   assert.equal(sentPayloads.length, 1);
-  assert.equal(sentPayloads[0].from, "LearnFlow <sender@gmail.com>");
-  assert.equal(sentPayloads[0].to, "ada@learnflow.io");
-  assert.equal(sentPayloads[0].subject, "Verify your LearnFlow account");
-  assert.ok(sentPayloads[0].html.includes("123456"));
-  assert.ok(sentPayloads[0].html.includes("5 minutes"));
-  assert.ok(sentPayloads[0].html.includes("&lt;Ada&gt;"));
+  assert.equal(sentPayloads[0].url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(sentPayloads[0].options.headers["api-key"], "xkeysib-test-123");
+  assert.deepEqual(sentPayloads[0].body.sender, { name: "LearnFlow", email: "sender@gmail.com" });
+  assert.deepEqual(sentPayloads[0].body.to, [{ email: "ada@learnflow.io" }]);
+  assert.equal(sentPayloads[0].body.subject, "Verify your LearnFlow account");
+  assert.ok(sentPayloads[0].body.htmlContent.includes("123456"));
+  assert.ok(sentPayloads[0].body.htmlContent.includes("5 minutes"));
+  assert.ok(sentPayloads[0].body.htmlContent.includes("&lt;Ada&gt;"));
 });
 
 test("4. emailService sends Welcome Email with role-specific dashboard link", async () => {
   const sentPayloads = [];
-  const mockTransporter = {
-    sendMail: async (payload) => {
-      sentPayloads.push(payload);
-      return { messageId: "smtp_welcome_456" };
-    },
+  const mockFetch = async (_url, options) => {
+    sentPayloads.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: "brevo_welcome_456" }),
+    };
   };
 
   const service = createEmailService({
+    brevoApiKey: "xkeysib-test-123",
     fromEmail: "LearnFlow <sender@gmail.com>",
     clientOrigin: "https://learnflow-web.onrender.com/",
-    transporter: mockTransporter,
+    fetchImpl: mockFetch,
   });
 
   await service.sendWelcomeEmail({
@@ -92,26 +101,26 @@ test("4. emailService sends Welcome Email with role-specific dashboard link", as
 
   assert.equal(sentPayloads.length, 1);
   assert.equal(sentPayloads[0].subject, "Welcome to LearnFlow!");
-  assert.ok(sentPayloads[0].html.includes("https://learnflow-web.onrender.com/instructor"));
-  assert.ok(sentPayloads[0].html.includes("Open Instructor Panel"));
+  assert.ok(sentPayloads[0].htmlContent.includes("https://learnflow-web.onrender.com/instructor"));
+  assert.ok(sentPayloads[0].htmlContent.includes("Open Instructor Panel"));
 });
 
-test("5. emailService surfaces SMTP errors and handles missing credentials in dev vs prod", async () => {
-  const failingTransporter = {
-    sendMail: async () => {
-      throw new Error("Invalid login: 535-5.7.8 Username and Password not accepted");
-    },
-  };
-
-  const failingService = createEmailService({ transporter: failingTransporter });
+test("5. emailService surfaces Brevo errors and handles missing credentials in dev vs prod", async () => {
+  const failingService = createEmailService({
+    brevoApiKey: "xkeysib-bad-key",
+    fetchImpl: async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ message: "Key not found" }),
+    }),
+  });
   await assert.rejects(
     () => failingService.sendOtpEmail({ to: "user@test.com", name: "User", otp: "111222", purpose: "login" }),
-    /Username and Password not accepted/
+    /Key not found/
   );
 
   const devNoCredsService = createEmailService({
-    gmailUser: "",
-    gmailAppPassword: "",
+    brevoApiKey: "",
     nodeEnv: "development",
   });
   const devResult = await devNoCredsService.sendOtpEmail({
@@ -123,29 +132,31 @@ test("5. emailService surfaces SMTP errors and handles missing credentials in de
   assert.equal(devResult.mocked, true);
 
   const prodNoCredsService = createEmailService({
-    gmailUser: "",
-    gmailAppPassword: "",
+    brevoApiKey: "",
     nodeEnv: "production",
   });
   await assert.rejects(
     () => prodNoCredsService.sendOtpEmail({ to: "user@test.com", name: "User", otp: "111222", purpose: "login" }),
-    /GMAIL_USER and GMAIL_APP_PASSWORD must be configured/
+    /BREVO_API_KEY must be configured/
   );
 });
 
-test("6. emailService sends login alert email and certificate revocation email", async () => {
+test("6. emailService sends login alert, certificate revocation, and admin report emails", async () => {
   const sentPayloads = [];
-  const mockTransporter = {
-    sendMail: async (payload) => {
-      sentPayloads.push(payload);
-      return { messageId: `smtp_${sentPayloads.length}` };
-    },
+  const mockFetch = async (_url, options) => {
+    sentPayloads.push(JSON.parse(options.body));
+    return {
+      ok: true,
+      status: 201,
+      json: async () => ({ messageId: `brevo_${sentPayloads.length}` }),
+    };
   };
 
   const service = createEmailService({
+    brevoApiKey: "xkeysib-test-123",
     fromEmail: "LearnFlow <sender@gmail.com>",
     clientOrigin: "https://learnflow-web.onrender.com/",
-    transporter: mockTransporter,
+    fetchImpl: mockFetch,
   });
 
   await service.sendLoginAlertEmail({
@@ -166,14 +177,14 @@ test("6. emailService sends login alert email and certificate revocation email",
 
   assert.equal(sentPayloads.length, 2);
   assert.equal(sentPayloads[0].subject, "Successful sign-in to your LearnFlow account");
-  assert.ok(sentPayloads[0].html.includes("Grace Hopper"));
-  assert.ok(sentPayloads[0].html.includes("student"));
+  assert.ok(sentPayloads[0].htmlContent.includes("Grace Hopper"));
+  assert.ok(sentPayloads[0].htmlContent.includes("student"));
 
   assert.equal(sentPayloads[1].subject, "Certificate Notice: Algorithms 101 Removed");
-  assert.ok(sentPayloads[1].html.includes("EDU-2026-ABCD1234"));
-  assert.ok(sentPayloads[1].html.includes("Alan Turing"));
-  assert.ok(sentPayloads[1].html.includes("turing@learnflow.io"));
-  assert.ok(sentPayloads[1].text.includes("misunderstanding"));
+  assert.ok(sentPayloads[1].htmlContent.includes("EDU-2026-ABCD1234"));
+  assert.ok(sentPayloads[1].htmlContent.includes("Alan Turing"));
+  assert.ok(sentPayloads[1].htmlContent.includes("turing@learnflow.io"));
+  assert.ok(sentPayloads[1].textContent.includes("misunderstanding"));
 
   await service.sendAdminReportEmail({
     to: "admin@learnflow.io",
@@ -187,40 +198,6 @@ test("6. emailService sends login alert email and certificate revocation email",
 
   assert.equal(sentPayloads.length, 3);
   assert.equal(sentPayloads[2].subject, "[LearnFlow Report] Complaint: Quiz timer issue");
-  assert.ok(sentPayloads[2].html.includes("Grace Hopper"));
-  assert.ok(sentPayloads[2].html.includes("/admin?tab=reports"));
-});
-
-test("7. emailService sends email over Resend HTTPS API when RESEND_API_KEY is configured", async () => {
-  const requests = [];
-  const mockFetch = async (url, options) => {
-    requests.push({ url, options, body: JSON.parse(options.body) });
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ id: "resend_msg_789" }),
-    };
-  };
-
-  const service = createEmailService({
-    resendApiKey: "re_test_key_123",
-    resendFromEmail: "EduStream LMS <onboarding@resend.dev>",
-    fetchImpl: mockFetch,
-  });
-
-  const result = await service.sendOtpEmail({
-    to: "user@learnflow.io",
-    name: "Ada",
-    otp: "987654",
-    purpose: "login",
-  });
-
-  assert.equal(result.messageId, "resend_msg_789");
-  assert.equal(result.provider, "resend");
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://api.resend.com/emails");
-  assert.equal(requests[0].options.headers.Authorization, "Bearer re_test_key_123");
-  assert.equal(requests[0].body.from, "EduStream LMS <onboarding@resend.dev>");
-  assert.deepEqual(requests[0].body.to, ["user@learnflow.io"]);
-  assert.ok(requests[0].body.html.includes("987654"));
+  assert.ok(sentPayloads[2].htmlContent.includes("Grace Hopper"));
+  assert.ok(sentPayloads[2].htmlContent.includes("/admin?tab=reports"));
 });

@@ -1,13 +1,7 @@
-const nodemailer = require("nodemailer");
 const {
-  GMAIL_USER,
-  GMAIL_APP_PASSWORD,
+  BREVO_API_KEY,
+  BREVO_FROM_EMAIL,
   EMAIL_FROM,
-  SMTP_HOST,
-  SMTP_PORT,
-  SMTP_SECURE,
-  RESEND_API_KEY,
-  RESEND_FROM_EMAIL,
   CLIENT_ORIGIN,
   NODE_ENV,
   OTP_EXPIRY_MINUTES,
@@ -25,112 +19,84 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function parseSenderAddress(rawSender) {
+  const match = String(rawSender || "").match(/^(.*?)<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, "") || "LearnFlow",
+      email: match[2].trim(),
+    };
+  }
+  return {
+    name: "LearnFlow",
+    email: String(rawSender || "").trim(),
+  };
+}
+
 /**
- * Builds an email service instance using Resend HTTPS API (if configured) and/or Gmail SMTP
- * (supports transporter / fetchImpl injection for tests).
+ * Builds an email service instance using Brevo Transactional Email HTTPS API
+ * (supports fetchImpl injection for unit tests).
  */
 function createEmailService(config = {}) {
-  const gmailUser = config.gmailUser !== undefined ? config.gmailUser : GMAIL_USER;
-  const gmailAppPassword =
-    config.gmailAppPassword !== undefined ? config.gmailAppPassword : GMAIL_APP_PASSWORD;
+  const brevoApiKey =
+    config.brevoApiKey !== undefined ? config.brevoApiKey : BREVO_API_KEY;
   const fromEmail =
-    config.fromEmail || EMAIL_FROM || (gmailUser ? `LearnFlow <${gmailUser}>` : "");
-  const smtpHost = config.smtpHost || SMTP_HOST;
-  const smtpPort = config.smtpPort || SMTP_PORT;
-  const smtpSecure = config.smtpSecure !== undefined ? config.smtpSecure : SMTP_SECURE;
-  const hasExplicitSmtpOverride =
-    config.transporter !== undefined ||
-    config.gmailUser !== undefined ||
-    config.gmailAppPassword !== undefined;
-  const resendApiKey =
-    config.resendApiKey !== undefined
-      ? config.resendApiKey
-      : hasExplicitSmtpOverride
-      ? ""
-      : RESEND_API_KEY;
-  const resendFromEmail =
-    config.resendFromEmail || RESEND_FROM_EMAIL || fromEmail || "LearnFlow <onboarding@resend.dev>";
+    config.fromEmail ||
+    config.brevoFromEmail ||
+    BREVO_FROM_EMAIL ||
+    EMAIL_FROM ||
+    "LearnFlow <noreply@learnflow.app>";
   const fetchImpl = config.fetchImpl || globalThis.fetch;
   const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
   const nodeEnv = config.nodeEnv || NODE_ENV;
   const expiryMinutes = config.expiryMinutes || OTP_EXPIRY_MINUTES;
 
-  let transporter = config.transporter || null;
-  if (!transporter && gmailUser && gmailAppPassword) {
-    transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpSecure,
-      auth: {
-        user: gmailUser,
-        pass: gmailAppPassword.replace(/\s+/g, ""),
-      },
-      connectionTimeout: 6000,
-      greetingTimeout: 6000,
-      socketTimeout: 10000,
-    });
-  }
-
-  async function sendViaResend({ to, subject, html, text }) {
-    if (typeof fetchImpl !== "function") {
-      throw new Error("Global fetch is unavailable for Resend API.");
-    }
-    const response = await fetchImpl("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${resendApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: resendFromEmail,
-        to: [to],
-        subject,
-        html,
-        text,
-      }),
-      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const errMsg = data?.message || data?.error?.message || `Resend HTTP ${response.status}`;
-      throw new Error(errMsg);
-    }
-    return { messageId: data.id || "resend-sent", provider: "resend" };
-  }
-
   async function dispatchEmail({ to, subject, html, text, devNote }) {
-    if (resendApiKey && !config.transporter) {
-      try {
-        return await sendViaResend({ to, subject, html, text });
-      } catch (resendErr) {
-        if (!transporter) {
-          throw resendErr;
-        }
-        console.warn(
-          `[EMAIL WARN] Resend failed (${resendErr.message}); falling back to SMTP...`
-        );
-      }
-    }
-
-    if (!transporter) {
+    if (!brevoApiKey) {
       if (nodeEnv === "production") {
-        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured (or set RESEND_API_KEY).");
+        throw new Error("BREVO_API_KEY must be configured.");
       }
       console.warn(
-        `[EMAIL DEV FALLBACK] Email credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
+        `[EMAIL DEV FALLBACK] BREVO_API_KEY not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
       );
       return { messageId: "dev-fallback", mocked: true };
     }
 
-    const info = await transporter.sendMail({
-      from: fromEmail,
-      to,
-      subject,
-      html,
-      text,
+    if (typeof fetchImpl !== "function") {
+      throw new Error("Global fetch is unavailable for Brevo API.");
+    }
+
+    const sender = parseSenderAddress(fromEmail);
+    const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal:
+        typeof AbortSignal !== "undefined" && AbortSignal.timeout
+          ? AbortSignal.timeout(10000)
+          : undefined,
     });
 
-    return info;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errMsg = data?.message || `Brevo HTTP ${response.status}`;
+      throw new Error(errMsg);
+    }
+
+    return {
+      messageId: data.messageId || "brevo-sent",
+      provider: "brevo",
+    };
   }
 
   async function sendOtpEmail({ to, name, otp, purpose }) {
