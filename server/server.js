@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
 const { PORT, CLIENT_ORIGIN } = require("./config/env");
+const redisClient = require("./services/redisClient");
 // Middleware
 const requestLogger = require("./middleware/requestLogger");
 const notFound = require("./middleware/notFound");
@@ -19,6 +20,8 @@ const progressRoutes = require("./routes/progressRoutes");
 const certificateRoutes = require("./routes/certificateRoutes");
 const lessonRoutes = require("./routes/lessonRoutes");
 const quizRoutes = require("./routes/quizRoutes");
+const aiRoutes = require("./routes/aiRoutes");
+const studentAiQuizRoutes = require("./routes/studentAiQuizRoutes");
 const app = express();
 const allowedOrigins = String(CLIENT_ORIGIN || "")
   .split(",")
@@ -55,6 +58,8 @@ app.use("/progress", progressRoutes);
 app.use("/certificates", certificateRoutes);
 app.use("/lessons", lessonRoutes);
 app.use("/quizzes", quizRoutes);
+app.use("/ai", aiRoutes);
+app.use("/student-ai-quizzes", studentAiQuizRoutes);
 // Health check endpoints (used by Render and local probes)
 app.get("/", (req, res) => {
   res.json({ message: "LearnFlow API is running", status: "active" });
@@ -69,6 +74,11 @@ app.use(errorHandler);  // Formats errors into consistent JSON
 let server;
 connectDB()
   .then(() => {
+    if (redisClient) {
+      redisClient.connect().catch((error) => {
+        console.warn("[REDIS] Could not start:", error.code || error.name);
+      });
+    }
     server = app.listen(PORT, () => {
       console.log(`[SERVER] LearnFlow running on http://localhost:${PORT}`);
     });
@@ -92,3 +102,4 @@ const handleGracefulShutdown = (signal) => {
 process.on("SIGINT", () => handleGracefulShutdown("SIGINT"));
 process.on("SIGTERM", () => handleGracefulShutdown("SIGTERM"));
 module.exports = app;
+

@@ -22,6 +22,44 @@ const HEADLINE_WORDS = [
   { text: "library.", italic: true },
 ];
 
+function ArrowRightIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+function VideoIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="6" width="14" height="12" rx="2" />
+      <path d="m16 10 6-3v10l-6-3z" />
+    </svg>
+  );
+}
+
 const MARQUEE_ITEMS = [
   "Interactive 3D Book Archive",
   "Structured Week-by-Week Modules",
@@ -35,6 +73,7 @@ export default function Home() {
   const { currentUser, isLoggedIn, logout, loading } = useAuth();
   const navigate = useNavigate();
   const heroRef = useRef(null);
+  const studentDashRef = useRef(null);
 
   // Guest / Archive showcase state
   const [featuredCourses, setFeaturedCourses] = useState([]);
@@ -124,6 +163,36 @@ export default function Home() {
     }
   }, [featuredCourses.length, isLoggedIn]);
 
+  // Anime.js single restrained entrance for the Student Workspace & enrolled volumes
+  useEffect(() => {
+    if (
+      loading ||
+      !isLoggedIn ||
+      currentUser?.role !== "student" ||
+      isLoadingDashboard ||
+      !studentDashRef.current
+    ) {
+      return;
+    }
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
+
+    const items = Array.from(
+      studentDashRef.current.querySelectorAll(".student-anim-enter")
+    ).slice(0, 7);
+    if (!items.length) return;
+
+    animate(items, {
+      opacity: [0, 1],
+      translateY: [10, 0],
+      duration: 380,
+      delay: stagger(45),
+      ease: "outExpo",
+    });
+  }, [loading, isLoggedIn, currentUser?.role, isLoadingDashboard, enrollments.length]);
+
   const handleLogout = () => {
     logout();
     navigate("/login");
@@ -145,7 +214,7 @@ export default function Home() {
           <div>
             <div className="pulse-beacon-pill home-anim-fade">
               <span className="pulse-beacon-ring" aria-hidden="true" />
-              <span>LIVE · THE LEARNING ARCHIVE</span>
+              <span>LIVE · INTERACTIVE LEARNING STUDIO</span>
             </div>
 
             <h1 className="home-headline">
@@ -507,74 +576,79 @@ export default function Home() {
     (e) => e.courseId && e.courseId.status === "published"
   );
   const activeCount = publishedEnrollments.filter((e) => e.hasAccess).length;
+  const totalPublishedVideos = publishedEnrollments.reduce(
+    (sum, e) => sum + Number(e.courseId?.publishedVideoCount || 0),
+    0
+  );
 
   return (
-    <main className="page-shell home-shell" id="protectedDashboard">
-      <section className="course-masthead student-hero-masthead">
-        <SilkBackground />
-        <div className="course-masthead-inner student-masthead-grid">
-          <div>
-            <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "0.75rem" }}>
-              <span className="pulse-beacon-ring" aria-hidden="true" />
-              <span>ACTIVE LEARNING WORKSPACE</span>
-            </div>
+    <main
+      ref={studentDashRef}
+      className="page-shell home-shell student-workspace-shell"
+      id="protectedDashboard"
+    >
+      <section className="student-workspace-header student-anim-enter">
+        <div className="student-workspace-top">
+          <div className="student-workspace-identity">
+            <p className="student-workspace-eyebrow">Student workspace</p>
             <BlurText
               as="h1"
               id="welcomeMessage"
-              text={`Welcome, ${currentUser.name}`}
-              className="masthead-title"
+              text="Learning library"
+              delay={35}
+              className="student-workspace-title"
             />
-            <p id="roleMessage" className="masthead-desc">
-              Role: {currentUser.role} · Enrolled Volumes:{" "}
-              <strong>{publishedEnrollments.length}</strong> · Active Access:{" "}
-              <strong>{activeCount}</strong>
+            <p id="roleMessage" className="student-workspace-subtitle">
+              {currentUser.name} · Student account
             </p>
           </div>
 
-          <div className="actions" style={{ marginTop: 0 }}>
-            <Magnet padding={28} magnetStrength={0.14}>
-              <SpecularButton
-                to="/courses"
-                size="md"
-                radius={6}
-                tint="#38BDF8"
-                tintOpacity={0.2}
-                textColor="#111626"
-                lineColor="#FFFFFF"
-                baseColor="#F4F2ED"
-                followMouse
-                proximity={200}
-              >
-                Browse All Courses →
-              </SpecularButton>
+          <div className="student-workspace-actions">
+            <Magnet padding={24} magnetStrength={0.1}>
+              <Link to="/courses" className="student-primary-btn">
+                <span>Browse courses</span>
+                <ArrowRightIcon />
+              </Link>
             </Magnet>
-            <button
-              type="button"
-              className="button secondary"
-              id="logoutButton"
-              onClick={handleLogout}
-            >
-              Logout
-            </button>
+          </div>
+        </div>
+
+        <div className="student-ledger-strip" aria-label="Enrollment summary">
+          <div className="student-ledger-cell">
+            <span className="student-ledger-label">Enrolled courses</span>
+            <strong className="student-ledger-value">
+              <CountUp to={publishedEnrollments.length} duration={460} />
+            </strong>
+          </div>
+          <div className="student-ledger-cell">
+            <span className="student-ledger-label">Active access</span>
+            <strong className="student-ledger-value">
+              <CountUp to={activeCount} duration={460} />
+            </strong>
+          </div>
+          <div className="student-ledger-cell">
+            <span className="student-ledger-label">Published videos</span>
+            <strong className="student-ledger-value">
+              <CountUp to={totalPublishedVideos} duration={460} />
+            </strong>
           </div>
         </div>
       </section>
 
       {/* SECTION 1: MY ENROLLED COURSES */}
       <section className="dashboard-section" aria-labelledby="enrolledCoursesHeading">
-        <div className="section-header-row">
-          <div>
-            <p className="eyebrow">My Learning</p>
-            <h2 id="enrolledCoursesHeading" style={{ margin: 0 }}>
-              My Enrolled Courses ({publishedEnrollments.length})
+        <div className="section-header-row student-section-header">
+          <div className="student-section-heading-group">
+            <h2 id="enrolledCoursesHeading" className="student-section-heading">
+              Enrolled courses
             </h2>
+            <span className="student-section-count">
+              {publishedEnrollments.length}
+            </span>
           </div>
-          <Link
-            to="/courses"
-            className="button secondary"
-            style={{ textDecoration: "none" }}
-          >
-            Explore More Courses
+          <Link to="/courses" className="student-section-link">
+            <span>View catalog</span>
+            <ArrowRightIcon />
           </Link>
         </div>
 
@@ -583,38 +657,37 @@ export default function Home() {
             <p>Loading your enrolled courses...</p>
           </div>
         ) : publishedEnrollments.length === 0 ? (
-          <div className="empty-state">
+          <div className="empty-state student-empty-state">
             <p>You have not enrolled in any published courses yet.</p>
-            <Link
-              to="/courses"
-              className="button"
-              style={{ marginTop: "1rem", textDecoration: "none" }}
-            >
-              Browse Published Courses
+            <Link to="/courses" className="student-primary-btn" style={{ marginTop: "1rem" }}>
+              <span>Browse courses</span>
+              <ArrowRightIcon />
             </Link>
           </div>
         ) : (
-          <div className="courses-grid">
+          <div className="student-enrolled-grid">
             {publishedEnrollments.map((enrollment, idx) => {
               const course = enrollment.courseId;
               const courseUrl = `/course-details?id=${encodeURIComponent(course.id)}`;
+              const videoCount = Number(course.publishedVideoCount || 0);
               return (
                 <SpotlightCard
                   key={enrollment.id}
                   as="article"
                   theme="light"
                   spotlightColor="#1F3FB0"
-                  intensity={0.12}
-                  borderGlow={0.65}
-                  className="catalog-card"
+                  intensity={0.04}
+                  spotlightSize={280}
+                  borderGlow={0.22}
+                  className="enrolled-course-card student-anim-enter"
                 >
                   <Link
                     to={courseUrl}
-                    className="catalog-card-cover-link"
+                    className="enrolled-card-cover-link"
                     tabIndex={-1}
                     aria-hidden="true"
                   >
-                    <div className="catalog-card-cover-frame">
+                    <div className="enrolled-card-cover-frame">
                       <CourseCover
                         title={course.title || "Untitled Course"}
                         category={course.category || "General"}
@@ -623,33 +696,36 @@ export default function Home() {
                     </div>
                   </Link>
 
-                  <div className="catalog-card-body">
-                    <div className="catalog-card-meta">
-                      <span className="catalog-card-category">
+                  <div className="enrolled-card-body">
+                    <div className="enrolled-card-meta">
+                      <span className="enrolled-card-category">
                         {course.category || "General"}
                       </span>
                       <span
-                        className={`badge ${
-                          enrollment.hasAccess ? "badge-published" : "badge-draft"
+                        className={`status-pill ${
+                          enrollment.hasAccess ? "is-active" : "is-revoked"
                         }`}
                       >
-                        {enrollment.hasAccess && (
-                          <span className="pulse-beacon-dot is-green" aria-hidden="true" />
-                        )}
-                        {enrollment.hasAccess ? "Active Access" : "Access Revoked"}
+                        <span className="status-pill-dot" aria-hidden="true" />
+                        {enrollment.hasAccess ? "Active access" : "Access revoked"}
                       </span>
                     </div>
-                    <h3 className="catalog-card-title">{course.title}</h3>
-                    <p className="catalog-card-description">
+
+                    <h3 className="enrolled-card-title">{course.title}</h3>
+                    <p className="enrolled-card-desc">
                       {course.description || "No description available."}
                     </p>
-                    <p className="catalog-card-videos">
-                      Published Videos:{" "}
-                      <strong>{course.publishedVideoCount || 0}</strong>
-                    </p>
-                    <div className="catalog-card-actions">
-                      <Link to={courseUrl} className="catalog-enroll-btn is-open">
-                        Open Course →
+
+                    <div className="enrolled-card-footer">
+                      <span className="enrolled-card-videos">
+                        <VideoIcon />
+                        <span>
+                          {videoCount} {videoCount === 1 ? "video" : "videos"}
+                        </span>
+                      </span>
+                      <Link to={courseUrl} className="enrolled-open-btn">
+                        <span>Open course</span>
+                        <ArrowRightIcon />
                       </Link>
                     </div>
                   </div>

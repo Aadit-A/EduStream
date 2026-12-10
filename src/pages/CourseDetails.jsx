@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
+import { animate, stagger } from "animejs";
 import { apiGet, apiPost, apiPatch, apiDelete } from "../api/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import VideoPlayer from "../components/VideoPlayer.jsx";
@@ -7,7 +8,64 @@ import CertificateModal from "../components/CertificateModal.jsx";
 import CourseCover from "../components/CourseCover.jsx";
 import BlurText from "../components/BlurText.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
-import SilkBackground from "../components/SilkBackground.jsx";
+import Magnet from "../components/Magnet.jsx";
+import LessonSummaryPanel from "../components/LessonSummaryPanel.jsx";
+import StudentPracticeQuiz from "../components/StudentPracticeQuiz.jsx";
+
+function ArrowLeftIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 12H5" />
+      <path d="m11 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+function ArrowRightIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+/**
+ * Combines structured lessons with any published standalone videos that are not
+ * already linked to a lesson, so uploaded course videos are never hidden.
+ */
+function buildCurriculumItems(lessonList = [], videoList = []) {
+  const mappedLessons = lessonList.map((l) => ({
+    kind: "lesson",
+    id: l.id,
+    moduleTitle: l.moduleTitle || "Module 1",
+    title: l.title,
+    type: l.type,
+    content: l.content || "",
+    video: l.videoId || null,
+  }));
+
+  const linkedVideoIds = new Set(
+    lessonList
+      .map((l) => l?.videoId?.id || l?.videoId?._id || l?.videoId)
+      .filter(Boolean)
+      .map((id) => String(id))
+  );
+
+  const standaloneVideos = videoList
+    .filter((v) => v && !linkedVideoIds.has(String(v.id)))
+    .map((v) => ({
+      kind: "video",
+      id: v.id,
+      moduleTitle: "Course Videos",
+      title: v.title,
+      type: "video",
+      content: v.description || "",
+      video: v,
+    }));
+
+  return [...mappedLessons, ...standaloneVideos];
+}
 
 export default function CourseDetails() {
   const [searchParams] = useSearchParams();
@@ -42,6 +100,7 @@ export default function CourseDetails() {
   const [quizAnswers, setQuizAnswers] = useState({});
   const [quizResults, setQuizResults] = useState({});
   const [submittingQuizId, setSubmittingQuizId] = useState(null);
+  const pageRef = useRef(null);
 
   const selectedCourseId = searchParams.get("id") ? decodeURIComponent(searchParams.get("id")) : "";
   const requestedVideoId = searchParams.get("video") ? decodeURIComponent(searchParams.get("video")) : "";
@@ -82,26 +141,7 @@ export default function CourseDetails() {
     });
     setQuizResults(initialResults);
 
-    const unified =
-      lessonList.length > 0
-        ? lessonList.map((l) => ({
-            kind: "lesson",
-            id: l.id,
-            moduleTitle: l.moduleTitle || "Module 1",
-            title: l.title,
-            type: l.type,
-            content: l.content || "",
-            video: l.videoId || null,
-          }))
-        : videoList.map((v) => ({
-            kind: "video",
-            id: v.id,
-            moduleTitle: "Course Videos",
-            title: v.title,
-            type: "video",
-            content: v.description || "",
-            video: v,
-          }));
+    const unified = buildCurriculumItems(lessonList, videoList);
 
     if (unified.length > 0) {
       const matched = requestedVideoId
@@ -329,26 +369,7 @@ export default function CourseDetails() {
       (currentUser?.role === "instructor" &&
         String(course.instructorId) === String(currentUser.id)));
 
-  const curriculumItems =
-    lessons.length > 0
-      ? lessons.map((l) => ({
-          kind: "lesson",
-          id: l.id,
-          moduleTitle: l.moduleTitle || "Module 1",
-          title: l.title,
-          type: l.type,
-          content: l.content || "",
-          video: l.videoId || null,
-        }))
-      : videos.map((v) => ({
-          kind: "video",
-          id: v.id,
-          moduleTitle: "Course Videos",
-          title: v.title,
-          type: "video",
-          content: v.description || "",
-          video: v,
-        }));
+  const curriculumItems = buildCurriculumItems(lessons, videos);
 
   const activeIndex = activeItem
     ? curriculumItems.findIndex((item) => String(item.id) === String(activeItem.id))
@@ -364,115 +385,142 @@ export default function CourseDetails() {
     return acc;
   }, {});
 
+  // Anime.js single entrance for course detail header and panels
+  useEffect(() => {
+    if (loading || !pageRef.current) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
+
+    const items = pageRef.current.querySelectorAll(".course-anim-enter");
+    if (!items.length) return;
+
+    animate(items, {
+      opacity: [0, 1],
+      translateY: [10, 0],
+      duration: 380,
+      delay: stagger(45),
+      ease: "outExpo",
+    });
+  }, [loading, selectedCourseId]);
+
   return (
-    <main className="page-shell course-workspace-shell">
-      <section className="course-masthead" id="courseDetailCard">
-        <SilkBackground speed={1.05} baseColor="#111626" silkColor="#244BFF" highlightColor="#7CA2FF" />
-        <div className="course-masthead-inner">
-          <div className="course-hero-editorial">
-            {!loading && !error && course && (
-              <div className="course-hero-cover-wrap">
-                <CourseCover
-                  title={titleText}
-                  category={categoryText}
-                />
-              </div>
-            )}
-            <div className="course-hero-top" style={{ flex: 1 }}>
-              <div>
-                <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "0.65rem" }}>
-                  <span className="pulse-beacon-ring" aria-hidden="true" />
-                  <span>LIVE CURRICULUM ARCHIVE</span>
-                </div>
-                <div className="course-meta" style={{ marginBottom: "0.75rem" }}>
-                  <span className="course-tag masthead-tag">{categoryText}</span>
-                  {isEnrolled && <span className="badge badge-published">Enrolled · Active Access</span>}
-                  {isRevoked && <span className="badge badge-draft">Access Revoked</span>}
-                  {!loading && !error && (
-                    <span className="badge masthead-count-pill">
-                      {curriculumItems.length} {curriculumItems.length === 1 ? "Lesson" : "Lessons"}
-                    </span>
-                  )}
-                </div>
-                <BlurText
-                  as="h1"
-                  id="courseTitle"
-                  text={titleText}
-                  className="masthead-title"
-                />
-                <p id="courseDescription" className="masthead-desc">
-                  {descriptionText}
-                </p>
-              </div>
-
-          <div className="actions" style={{ marginTop: 0 }}>
-            {!loading && !error && !isEnrolled && !isRevoked && (
-              <button
-                type="button"
-                className="button"
-                disabled={isEnrolling}
-                onClick={handleEnroll}
-              >
-                {isEnrolling ? "Enrolling..." : "Enroll"}
-              </button>
-            )}
-            {!loading && !error && isEnrolled && currentUser?.role === "student" && (
-              <>
-                {progress.isCompleted && (course?.isContentComplete || progress.isCourseContentComplete) && (
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={handleOpenCertificate}
-                  >
-                    View Verified Certificate
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="button danger-btn"
-                  disabled={isUnenrolling}
-                  onClick={handleUnenroll}
-                >
-                  {isUnenrolling ? "Unenrolling..." : "Unenroll"}
-                </button>
-              </>
-            )}
-            {isLoggedIn && currentUser?.role === "student" && (
-              <Link to="/" className="button secondary" style={{ textDecoration: "none" }}>
-                My Home
-              </Link>
-            )}
-            <button
-              type="button"
-              className="button secondary"
-              id="backToCoursesButton"
-              onClick={() => navigate("/courses")}
-            >
-              Browse Courses
-            </button>
-          </div>
-          </div>
-        </div>
-
-          {enrollStatus.text && (
-            <div
-              className={enrollStatus.type === "error" ? "error-banner" : "success-message"}
-              style={{ marginTop: "1rem", marginBottom: 0 }}
-              role="status"
-            >
-              <p style={{ margin: 0 }}>{enrollStatus.text}</p>
+    <main ref={pageRef} className="page-shell course-workspace-shell">
+      <section className="course-editorial-header course-anim-enter" id="courseDetailCard">
+        <div className="course-editorial-layout">
+          {!loading && !error && course && (
+            <div className="course-editorial-cover-wrap">
+              <CourseCover
+                title={titleText}
+                category={categoryText}
+              />
             </div>
           )}
+
+          <div className="course-editorial-main">
+            <div className="course-editorial-meta">
+              <span className="course-editorial-category">{categoryText}</span>
+              {!loading && !error && (
+                <>
+                  <span className="course-editorial-sep" aria-hidden="true">·</span>
+                  <span className="course-editorial-count">
+                    {curriculumItems.length} {curriculumItems.length === 1 ? "lesson" : "lessons"}
+                  </span>
+                </>
+              )}
+              {isEnrolled && (
+                <span className="status-pill is-active">
+                  <span className="status-pill-dot" aria-hidden="true" />
+                  Active access
+                </span>
+              )}
+              {isRevoked && (
+                <span className="status-pill is-revoked">
+                  <span className="status-pill-dot" aria-hidden="true" />
+                  Access revoked
+                </span>
+              )}
+            </div>
+
+            <BlurText
+              as="h1"
+              id="courseTitle"
+              text={titleText}
+              delay={35}
+              className="course-editorial-title"
+            />
+            <p id="courseDescription" className="course-editorial-desc">
+              {descriptionText}
+            </p>
+
+            <div className="course-editorial-actions">
+              {!loading && !error && !isEnrolled && !isRevoked && (
+                <Magnet padding={24} magnetStrength={0.1}>
+                  <button
+                    type="button"
+                    className="student-primary-btn"
+                    disabled={isEnrolling}
+                    onClick={handleEnroll}
+                  >
+                    {isEnrolling ? "Enrolling..." : "Enroll in course"}
+                  </button>
+                </Magnet>
+              )}
+              {!loading && !error && isEnrolled && currentUser?.role === "student" && (
+                <>
+                  {progress.isCompleted && (course?.isContentComplete || progress.isCourseContentComplete) && (
+                    <Magnet padding={24} magnetStrength={0.1}>
+                      <button
+                        type="button"
+                        className="student-primary-btn"
+                        onClick={handleOpenCertificate}
+                      >
+                        View verified certificate
+                      </button>
+                    </Magnet>
+                  )}
+                  <button
+                    type="button"
+                    className="course-danger-outline-btn"
+                    disabled={isUnenrolling}
+                    onClick={handleUnenroll}
+                  >
+                    {isUnenrolling ? "Unenrolling..." : "Unenroll"}
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="course-secondary-btn"
+                id="backToCoursesButton"
+                onClick={() => navigate("/courses")}
+              >
+                <ArrowLeftIcon />
+                <span>Browse courses</span>
+              </button>
+            </div>
+          </div>
         </div>
+
+        {enrollStatus.text && (
+          <div
+            className={enrollStatus.type === "error" ? "error-banner" : "success-message"}
+            style={{ marginTop: "16px", marginBottom: 0 }}
+            role="status"
+          >
+            <p style={{ margin: 0 }}>{enrollStatus.text}</p>
+          </div>
+        )}
       </section>
 
       {!loading && !error && (
-        <section className="panel-card" style={{ marginTop: "1.5rem" }} aria-labelledby="courseVideosHeading">
-          <div className="section-header-row" style={{ marginBottom: "1rem" }}>
+        <section className="panel-card course-section-panel course-anim-enter" style={{ marginTop: "20px" }} aria-labelledby="courseVideosHeading">
+          <div className="section-header-row" style={{ marginBottom: "16px" }}>
             <div>
-              <p className="eyebrow">Course Curriculum</p>
-              <h2 id="courseVideosHeading" style={{ margin: 0 }}>
-                Published Lessons ({curriculumItems.length})
+              <p className="student-workspace-eyebrow">Curriculum</p>
+              <h2 id="courseVideosHeading" className="student-section-heading">
+                Published lessons <span className="student-section-count">{curriculumItems.length}</span>
               </h2>
             </div>
 
@@ -543,6 +591,9 @@ export default function CourseDetails() {
                       <h3 className="reading-lesson-title">{activeItem.title}</h3>
                     </div>
                     <div className="reading-lesson-body">{activeItem.content}</div>
+                    {activeItem.kind === "lesson" && (
+                      <LessonSummaryPanel key={activeItem.id} lessonId={activeItem.id} />
+                    )}
                     <div className="reading-lesson-footer">
                       <div className="actions" style={{ marginTop: 0 }}>
                         <button
@@ -583,31 +634,39 @@ export default function CourseDetails() {
                   </article>
                 ) : (
                   <>
-                    <VideoPlayer
-                      video={activeItem?.video}
-                      lessonLabel={
-                        activeIndex >= 0
-                          ? `${activeItem?.moduleTitle} · Lesson ${activeIndex + 1} of ${curriculumItems.length}`
-                          : "Now Playing"
-                      }
-                      hasPrevious={hasPrevious}
-                      hasNext={hasNext}
-                      initialTime={
-                        activeItem?.video &&
-                        String(progress.lastWatchedVideoId) === String(activeItem.video.id)
-                          ? progress.lastPositionSeconds
-                          : 0
-                      }
-                      onTimeProgress={handleSaveTimestamp}
-                      onEnded={() => activeItem && handleToggleItemComplete(activeItem, true)}
-                      onPrevious={() => hasPrevious && setActiveItem(curriculumItems[activeIndex - 1])}
-                      onNext={() => hasNext && setActiveItem(curriculumItems[activeIndex + 1])}
-                    />
+                    {activeItem?.video ? (
+                      <VideoPlayer
+                        video={activeItem.video}
+                        lessonLabel={
+                          activeIndex >= 0
+                            ? `${activeItem?.moduleTitle} · Lesson ${activeIndex + 1} of ${curriculumItems.length}`
+                            : "Now Playing"
+                        }
+                        hasPrevious={hasPrevious}
+                        hasNext={hasNext}
+                        initialTime={
+                          String(progress.lastWatchedVideoId) === String(activeItem.video.id)
+                            ? progress.lastPositionSeconds
+                            : 0
+                        }
+                        onTimeProgress={handleSaveTimestamp}
+                        onEnded={() => activeItem && handleToggleItemComplete(activeItem, true)}
+                        onPrevious={() => hasPrevious && setActiveItem(curriculumItems[activeIndex - 1])}
+                        onNext={() => hasNext && setActiveItem(curriculumItems[activeIndex + 1])}
+                      />
+                    ) : (
+                      <div className="empty-state">
+                        <p>This video is unavailable or has not been published yet.</p>
+                      </div>
+                    )}
                     {activeItem?.content && (
                       <div className="panel-card" style={{ marginTop: "1rem" }}>
                         <p className="eyebrow">Lesson Notes</p>
                         <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{activeItem.content}</p>
                       </div>
+                    )}
+                    {activeItem?.kind === "lesson" && (
+                      <LessonSummaryPanel key={activeItem.id} lessonId={activeItem.id} />
                     )}
                   </>
                 )}
@@ -630,7 +689,10 @@ export default function CourseDetails() {
                           (x) => String(x.id) === String(item.id)
                         );
                         const isActive = activeItem && String(activeItem.id) === String(item.id);
-                        const isDone = progress.completedItemIds.includes(String(item.id));
+                        const isDone =
+                          item.kind === "video"
+                            ? progress.completedVideoIds.includes(String(item.id))
+                            : progress.completedItemIds.includes(String(item.id));
                         return (
                           <li key={item.id} className="video-playlist-row">
                             <button
@@ -684,10 +746,10 @@ export default function CourseDetails() {
 
       {/* COURSE QUIZZES (TITLE + TIME LIMIT -> OPENS FULLSCREEN QUIZ PAGE) */}
       {!loading && !error && canWatchVideos && quizzes.length > 0 && (
-        <section className="panel-card" style={{ marginTop: "1.5rem" }} aria-labelledby="courseQuizzesHeading">
-          <p className="eyebrow">Practice &amp; Assessment</p>
-          <h2 id="courseQuizzesHeading" style={{ marginTop: 0 }}>
-            Course Quizzes ({quizzes.length})
+        <section className="panel-card course-section-panel course-anim-enter" style={{ marginTop: "20px" }} aria-labelledby="courseQuizzesHeading">
+          <p className="student-workspace-eyebrow">Practice &amp; assessment</p>
+          <h2 id="courseQuizzesHeading" className="student-section-heading" style={{ marginBottom: "16px" }}>
+            Course quizzes <span className="student-section-count">{quizzes.length}</span>
           </h2>
 
           <div className="course-list">
@@ -699,24 +761,24 @@ export default function CourseDetails() {
                   as="article"
                   theme="light"
                   spotlightColor="#1F3FB0"
-                  intensity={0.08}
-                  borderGlow={0.5}
+                  intensity={0.04}
+                  borderGlow={0.22}
                   className="quiz-summary-row"
                 >
                   <div className="quiz-summary-row-inner">
                     <div>
-                      <span className="badge badge-draft" style={{ marginRight: "0.5rem" }}>
+                      <span className="status-pill is-revoked" style={{ marginRight: "8px" }}>
                         {quiz.moduleTitle || "Module 1"}
                       </span>
-                      <strong style={{ fontSize: "1.05rem" }}>{quiz.title}</strong>
-                      <p className="placeholder-text" style={{ margin: "0.3rem 0 0", fontSize: "0.86rem" }}>
+                      <strong style={{ fontSize: "16px", fontWeight: 500 }}>{quiz.title}</strong>
+                      <p className="placeholder-text" style={{ margin: "6px 0 0", fontSize: "13px", fontVariantNumeric: "tabular-nums" }}>
                         {quiz.questions?.length || 0}{" "}
-                        {quiz.questions?.length === 1 ? "Question" : "Questions"} · Time Limit:{" "}
-                        <strong>{quiz.timeLimitMinutes || 10} min</strong>
+                        {quiz.questions?.length === 1 ? "question" : "questions"} ·{" "}
+                        {quiz.timeLimitMinutes || 10} min
                         {result && (
                           <>
                             {" "}
-                            · Last Score:{" "}
+                            · Last score:{" "}
                             <strong>
                               {result.score}/{result.totalQuestions} ({result.percentage}%)
                             </strong>
@@ -727,10 +789,10 @@ export default function CourseDetails() {
 
                     <Link
                       to={`/quiz/${encodeURIComponent(quiz.id)}`}
-                      className="button"
-                      style={{ textDecoration: "none" }}
+                      className="student-primary-btn"
                     >
-                      {result ? "Retake Quiz →" : "Start Quiz →"}
+                      <span>{result ? "Retake quiz" : "Start quiz"}</span>
+                      <ArrowRightIcon />
                     </Link>
                   </div>
                 </SpotlightCard>
@@ -740,6 +802,9 @@ export default function CourseDetails() {
         </section>
       )}
 
+      {!loading && !error && currentUser?.role === "student" && isEnrolled && lessons.length > 0 && (
+        <StudentPracticeQuiz courseId={course?.id || selectedCourseId} lessons={lessons} />
+      )}
       <p
         id="courseError"
         className={`success-message ${error ? "" : "hidden"}`}
@@ -764,3 +829,4 @@ export default function CourseDetails() {
     </main>
   );
 }
+

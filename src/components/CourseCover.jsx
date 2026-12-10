@@ -260,7 +260,7 @@ export default function CourseCover({
   className = "",
 }) {
   const { hash, palette, family } = getCourseVisuals(title, category);
-  const volLabel = editionNumber ? `VOL. ${String(editionNumber).padStart(2, "0")}` : "ARCHIVE ED.";
+  const volLabel = editionNumber ? `VOL. ${String(editionNumber).padStart(2, "0")}` : "ED.";
 
   return (
     <div

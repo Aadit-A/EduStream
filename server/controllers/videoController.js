@@ -2,6 +2,7 @@ const Video = require("../models/Video");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const Notification = require("../models/Notification");
+const { invalidateCatalogCache } = require("../services/catalogCache");
 const { verifyToken } = require("../utils/jwt");
 const { assertCourseOwnership } = require("../middleware/authMiddleware");
 const {
@@ -66,6 +67,7 @@ const uploadCourseVideo = async (req, res, next) => {
       fileSize: stored.fileSize,
       isPublished: publishFlag,
     });
+    await invalidateCatalogCache();
 
     appEvents.emit("video:uploaded", {
       videoId: video.id,
@@ -230,6 +232,7 @@ const updateCourseVideo = async (req, res, next) => {
     }
 
     await video.save();
+    await invalidateCatalogCache();
 
     if (!wasPublished && video.isPublished && course.status === "published") {
       await notifyEnrolledStudentsOfVideo({ course, video });
@@ -260,6 +263,7 @@ const deleteCourseVideo = async (req, res, next) => {
     await deleteVideoFile(video);
     await Notification.deleteMany({ videoId: video._id });
     await Video.findByIdAndDelete(video._id);
+    await invalidateCatalogCache();
 
     return res.json({ message: "Video deleted successfully.", id: req.params.videoId });
   } catch (error) {

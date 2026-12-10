@@ -3,6 +3,44 @@ import { Link, useNavigate } from "react-router-dom";
 import CourseCover from "./CourseCover.jsx";
 import SpotlightCard from "./SpotlightCard.jsx";
 
+function ArrowIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+function VideoIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="2" y="6" width="14" height="12" rx="2" />
+      <path d="m16 10 6-3v10l-6-3z" />
+    </svg>
+  );
+}
+
 export default function CourseCard({
   course,
   index,
@@ -18,6 +56,7 @@ export default function CourseCard({
   const courseId = encodeURIComponent(course.id || "");
   const isEnrolled = Boolean(enrollment && enrollment.hasAccess);
   const isRevoked = Boolean(enrollment && !enrollment.hasAccess);
+  const videoCount = Number(course.publishedVideoCount || 0);
 
   const formattedDate = course.createdAt
     ? new Date(course.createdAt).toLocaleDateString("en-US", {
@@ -31,9 +70,9 @@ export default function CourseCard({
       as="article"
       theme="light"
       spotlightColor="#1F3FB0"
-      intensity={0.09}
+      intensity={0.04}
       spotlightSize={260}
-      borderGlow={0.55}
+      borderGlow={0.22}
       className="catalog-card"
       data-course-id={course.id || ""}
     >
@@ -55,9 +94,19 @@ export default function CourseCard({
       <div className="catalog-card-body">
         <div className="catalog-card-meta">
           <span className="catalog-card-category">{category}</span>
-          <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
-            {isEnrolled && <span className="badge badge-published">Enrolled</span>}
-            {isRevoked && <span className="badge badge-draft">Access Revoked</span>}
+          <div className="catalog-card-status-group">
+            {isEnrolled && (
+              <span className="status-pill is-active">
+                <span className="status-pill-dot" aria-hidden="true" />
+                Enrolled
+              </span>
+            )}
+            {isRevoked && (
+              <span className="status-pill is-revoked">
+                <span className="status-pill-dot" aria-hidden="true" />
+                Access revoked
+              </span>
+            )}
             {formattedDate && <span className="catalog-card-date">{formattedDate}</span>}
           </div>
         </div>
@@ -65,7 +114,10 @@ export default function CourseCard({
         <h3 className="catalog-card-title">{title}</h3>
         <p className="catalog-card-description">{description}</p>
         <p className="catalog-card-videos">
-          Published Videos: <strong>{course.publishedVideoCount || 0}</strong>
+          <VideoIcon />
+          <span>
+            {videoCount} {videoCount === 1 ? "video" : "videos"}
+          </span>
         </p>
 
         <div className="catalog-card-actions">
@@ -80,8 +132,10 @@ export default function CourseCard({
               }
             }}
           >
-            <span>View Details</span>
-            <span className="catalog-card-arrow" aria-hidden="true">→</span>
+            <span>View details</span>
+            <span className="catalog-card-arrow" aria-hidden="true">
+              <ArrowIcon />
+            </span>
           </Link>
 
           {isEnrolled ? (
@@ -89,11 +143,12 @@ export default function CourseCard({
               to={`/course-details?id=${courseId}`}
               className="catalog-enroll-btn is-open"
             >
-              Open Course →
+              <span>Open course</span>
+              <ArrowIcon />
             </Link>
           ) : isRevoked ? (
             <button type="button" className="catalog-enroll-btn" disabled>
-              Access Revoked
+              Access revoked
             </button>
           ) : (
             <button

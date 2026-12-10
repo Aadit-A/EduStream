@@ -14,25 +14,52 @@ function computeCompletion(completedIds, publishedIds) {
   return { validCompleted, total, percent, isCompleted: total > 0 && validCompleted.length >= total };
 }
 
-function formatProgressResponse({ courseId, progress, publishedLessons, publishedVideos, certificate }) {
-  const useLessons = publishedLessons.length > 0;
-  const publishedIds = useLessons
-    ? publishedLessons.map((l) => l._id)
-    : publishedVideos.map((v) => v._id);
-  const rawCompleted = useLessons
-    ? progress?.completedLessonIds || []
-    : progress?.completedVideoIds || [];
+function getUnifiedProgressStats(progress, publishedLessons, publishedVideos) {
+  const linkedVideoIds = new Set(
+    publishedLessons
+      .map((l) => (l.videoId ? String(l.videoId) : null))
+      .filter(Boolean)
+  );
+  const standaloneVideos = publishedVideos.filter(
+    (v) => !linkedVideoIds.has(String(v._id))
+  );
 
-  const { validCompleted, total, percent, isCompleted } = computeCompletion(
-    rawCompleted,
-    publishedIds
+  const lessonDone = computeCompletion(
+    progress?.completedLessonIds || [],
+    publishedLessons.map((l) => l._id)
+  );
+  const standaloneDone = computeCompletion(
+    progress?.completedVideoIds || [],
+    standaloneVideos.map((v) => v._id)
+  );
+
+  const total = lessonDone.total + standaloneDone.total;
+  const completedItemIds = [
+    ...lessonDone.validCompleted.map((id) => String(id)),
+    ...standaloneDone.validCompleted.map((id) => String(id)),
+  ];
+  const percent = total === 0 ? 0 : Math.round((completedItemIds.length / total) * 100);
+  return {
+    validCompletedLessons: lessonDone.validCompleted,
+    completedItemIds,
+    total,
+    percent,
+    isCompleted: total > 0 && completedItemIds.length >= total,
+  };
+}
+
+function formatProgressResponse({ courseId, progress, publishedLessons, publishedVideos, certificate }) {
+  const { completedItemIds, total, percent, isCompleted } = getUnifiedProgressStats(
+    progress,
+    publishedLessons,
+    publishedVideos
   );
 
   return {
     courseId,
     completedVideoIds: (progress?.completedVideoIds || []).map((id) => String(id)),
     completedLessonIds: (progress?.completedLessonIds || []).map((id) => String(id)),
-    completedItemIds: validCompleted.map((id) => String(id)),
+    completedItemIds,
     lastWatchedVideoId: progress?.lastWatchedVideoId ? String(progress.lastWatchedVideoId) : null,
     lastPositionSeconds: progress?.lastPositionSeconds || 0,
     totalPublishedItems: total,
@@ -52,7 +79,7 @@ const getCourseProgress = async (req, res, next) => {
 
     const [course, publishedLessons, publishedVideos, progress, certificate] = await Promise.all([
       Course.findById(courseId).select("isContentComplete"),
-      Lesson.find({ courseId, isPublished: true }).select("_id"),
+      Lesson.find({ courseId, isPublished: true }).select("_id videoId"),
       Video.find({ courseId, isPublished: true }).select("_id"),
       Progress.findOne({ studentId, courseId }),
       Certificate.findOne({ studentId, courseId }),
@@ -109,16 +136,18 @@ const toggleLessonComplete = async (req, res, next) => {
     }
 
     const [publishedLessons, publishedVideos] = await Promise.all([
-      Lesson.find({ courseId, isPublished: true }).select("_id"),
+      Lesson.find({ courseId, isPublished: true }).select("_id videoId"),
       Video.find({ courseId, isPublished: true }).select("_id"),
     ]);
 
-    const { validCompleted, percent, isCompleted } = computeCompletion(
-      Array.from(lessonSet),
-      publishedLessons.map((l) => l._id)
+    progress.completedLessonIds = Array.from(lessonSet);
+    const { validCompletedLessons, percent, isCompleted } = getUnifiedProgressStats(
+      progress,
+      publishedLessons,
+      publishedVideos
     );
 
-    progress.completedLessonIds = validCompleted;
+    progress.completedLessonIds = validCompletedLessons;
     progress.completionPercent = percent;
     if (isCompleted && !progress.completedAt) {
       progress.completedAt = new Date();
@@ -193,14 +222,14 @@ const toggleVideoComplete = async (req, res, next) => {
     }
 
     const [publishedLessons, publishedVideos] = await Promise.all([
-      Lesson.find({ courseId, isPublished: true }).select("_id"),
+      Lesson.find({ courseId, isPublished: true }).select("_id videoId"),
       Video.find({ courseId, isPublished: true }).select("_id"),
     ]);
 
-    const useLessons = publishedLessons.length > 0;
-    const { percent, isCompleted } = computeCompletion(
-      useLessons ? progress.completedLessonIds : progress.completedVideoIds,
-      (useLessons ? publishedLessons : publishedVideos).map((x) => x._id)
+    const { percent, isCompleted } = getUnifiedProgressStats(
+      progress,
+      publishedLessons,
+      publishedVideos
     );
 
     progress.completionPercent = percent;

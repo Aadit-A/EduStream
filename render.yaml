@@ -1,12 +1,19 @@
 services:
   - type: web
     name: learnflow-api
-    runtime: node
+    runtime: docker
     rootDir: server
-    buildCommand: npm install
-    startCommand: npm start
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: checksPass
     healthCheckPath: /health
     envVars:
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
       - key: NODE_ENV
         value: production
       - key: MONGO_URI
@@ -41,7 +48,8 @@ services:
   - type: web
     name: learnflow-web
     runtime: static
-    buildCommand: npm install && npm run build
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
@@ -50,3 +58,5 @@ services:
     envVars:
       - key: VITE_API_BASE
         sync: false
+
+

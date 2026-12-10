@@ -128,7 +128,7 @@ export default function Courses() {
       {/* Editorial Introduction */}
       <header className="archive-intro">
         <div>
-          <span className="archive-eyebrow">The Learning Archive · Student Portal</span>
+          <span className="archive-eyebrow">LearnFlow · Course Library</span>
           <h1 className="archive-title">
             A library of ideas. A world of knowledge.
           </h1>

@@ -25,11 +25,11 @@ export default function BlurText({
 
     animate(words, {
       opacity: [0, 1],
-      translateY: [10, 0],
-      filter: ["blur(8px)", "blur(0px)"],
-      duration: 580,
+      translateY: [8, 0],
+      filter: ["blur(4px)", "blur(0px)"],
+      duration: 420,
       delay: stagger(delay),
-      ease: "outCubic",
+      ease: "outExpo",
     });
   }, [text, delay]);
 

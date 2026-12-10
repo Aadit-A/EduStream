@@ -3,6 +3,7 @@ const Course = require("../models/Course");
 const Video = require("../models/Video");
 const { assertCourseOwnership } = require("../middleware/authMiddleware");
 const { saveVideoFile } = require("../services/videoStorage");
+const { invalidateCatalogCache } = require("../services/catalogCache");
 const {
   notifyEnrolledStudentsOfVideo,
   notifyEnrolledStudentsOfUpdate,
@@ -78,6 +79,7 @@ const createCourseLesson = async (req, res, next) => {
           fileSize: stored.fileSize,
           isPublished: publishFlag,
         });
+        await invalidateCatalogCache();
         resolvedVideoId = video._id;
         if (video.isPublished && course.status === "published") {
           await notifyEnrolledStudentsOfVideo({ course, video });

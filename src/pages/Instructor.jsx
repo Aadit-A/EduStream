@@ -6,6 +6,7 @@ import BlurText from "../components/BlurText.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
 import CountUp from "../components/CountUp.jsx";
 import SilkBackground from "../components/SilkBackground.jsx";
+import AIQuizGenerator from "../components/AIQuizGenerator.jsx";
 
 const CATEGORIES = [
   "Mathematics",
@@ -550,6 +551,17 @@ export default function Instructor() {
       questions: [{ prompt: "", options: ["", "", "", ""], correctIndex: 0, explanation: "" }],
     });
     await fetchCourseQuizzesForInstructor(quizCourseId);
+  };
+
+  const handleUseGeneratedQuiz = (generatedQuiz) => {
+    setQuizForm({
+      moduleTitle: generatedQuiz.moduleTitle || "Module 1",
+      title: generatedQuiz.title || "Generated Lesson Quiz",
+      timeLimitMinutes: 10,
+      isPublished: false,
+      questions: generatedQuiz.questions,
+    });
+    showMsg("quizMsg", "AI questions loaded as a draft. Review and edit them before saving.");
   };
 
   const handleToggleQuizPublish = async (quiz) => {
@@ -1289,6 +1301,10 @@ export default function Instructor() {
         <p className="placeholder-text">
           Add multiple-choice questions with the correct answer and an explanation shown when students attempt the quiz.
         </p>
+
+        {quizCourseId && (
+          <AIQuizGenerator courseId={quizCourseId} onUseQuestions={handleUseGeneratedQuiz} />
+        )}
 
         <form onSubmit={handleCreateQuiz}>
           <div className="field-group">
