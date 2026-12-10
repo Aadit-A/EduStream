@@ -190,3 +190,35 @@ test("6. emailService sends login alert email and certificate revocation email",
   assert.ok(sentPayloads[2].html.includes("Grace Hopper"));
   assert.ok(sentPayloads[2].html.includes("/admin?tab=reports"));
 });
+
+test("7. emailService sends email over Brevo HTTPS API when BREVO_API_KEY is configured", async () => {
+  const brevoRequests = [];
+  const brevoService = createEmailService({
+    brevoApiKey: "xkeysib-test-123",
+    brevoFromEmail: "LearnFlow <ohno4765@gmail.com>",
+    fetchImpl: async (url, options) => {
+      brevoRequests.push({ url, options, body: JSON.parse(options.body) });
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ messageId: "brevo_msg_001" }),
+      };
+    },
+  });
+
+  const brevoResult = await brevoService.sendOtpEmail({
+    to: "student@example.com",
+    name: "Student",
+    otp: "135790",
+    purpose: "login",
+  });
+
+  assert.equal(brevoResult.messageId, "brevo_msg_001");
+  assert.equal(brevoResult.provider, "brevo");
+  assert.equal(brevoRequests[0].url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(brevoRequests[0].options.headers["api-key"], "xkeysib-test-123");
+  assert.deepEqual(brevoRequests[0].body.sender, {
+    name: "LearnFlow",
+    email: "ohno4765@gmail.com",
+  });
+});

@@ -6,6 +6,8 @@ const {
   SMTP_HOST,
   SMTP_PORT,
   SMTP_SECURE,
+  BREVO_API_KEY,
+  BREVO_FROM_EMAIL,
   CLIENT_ORIGIN,
   NODE_ENV,
   OTP_EXPIRY_MINUTES,
@@ -24,7 +26,8 @@ function escapeHtml(value) {
 }
 
 /**
- * Builds an email service instance using Gmail SMTP (supports transporter injection for tests).
+ * Builds an email service instance using Brevo HTTPS API (if configured) and/or Gmail SMTP
+ * (supports transporter / fetchImpl injection for tests).
  */
 function createEmailService(config = {}) {
   const gmailUser = config.gmailUser !== undefined ? config.gmailUser : GMAIL_USER;
@@ -35,6 +38,21 @@ function createEmailService(config = {}) {
   const smtpHost = config.smtpHost || SMTP_HOST;
   const smtpPort = config.smtpPort || SMTP_PORT;
   const smtpSecure = config.smtpSecure !== undefined ? config.smtpSecure : SMTP_SECURE;
+  const hasExplicitSmtpOverride =
+    config.transporter !== undefined ||
+    config.gmailUser !== undefined ||
+    config.gmailAppPassword !== undefined;
+  const brevoApiKey =
+    config.brevoApiKey !== undefined
+      ? config.brevoApiKey
+      : hasExplicitSmtpOverride
+      ? ""
+      : BREVO_API_KEY;
+  const brevoFromEmail =
+    config.brevoFromEmail || BREVO_FROM_EMAIL || fromEmail || (gmailUser ? `LearnFlow <${gmailUser}>` : "");
+  const isRenderEnv =
+    config.isRender !== undefined ? Boolean(config.isRender) : Boolean(process.env.RENDER);
+  const fetchImpl = config.fetchImpl || globalThis.fetch;
   const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
   const nodeEnv = config.nodeEnv || NODE_ENV;
   const expiryMinutes = config.expiryMinutes || OTP_EXPIRY_MINUTES;
@@ -55,10 +73,69 @@ function createEmailService(config = {}) {
     });
   }
 
+  function parseSenderAddress(rawSender) {
+    const match = String(rawSender || "").match(/^(.*?)<([^>]+)>$/);
+    if (match) {
+      return { name: match[1].trim().replace(/^["']|["']$/g, "") || "LearnFlow", email: match[2].trim() };
+    }
+    return { name: "LearnFlow", email: String(rawSender || "").trim() };
+  }
+
+  async function sendViaBrevo({ to, subject, html, text }) {
+    if (typeof fetchImpl !== "function") {
+      throw new Error("Global fetch is unavailable for Brevo API.");
+    }
+    const sender = parseSenderAddress(brevoFromEmail);
+    const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errMsg = data?.message || `Brevo HTTP ${response.status}`;
+      throw new Error(errMsg);
+    }
+    return { messageId: data.messageId || "brevo-sent", provider: "brevo" };
+  }
+
   async function dispatchEmail({ to, subject, html, text, devNote }) {
+    if (brevoApiKey && !config.transporter) {
+      try {
+        return await sendViaBrevo({ to, subject, html, text });
+      } catch (brevoErr) {
+        if (!transporter || isRenderEnv) {
+          throw brevoErr;
+        }
+        console.warn(`[EMAIL WARN] Brevo failed (${brevoErr.message}); falling back to SMTP...`);
+        try {
+          return await transporter.sendMail({
+            from: fromEmail,
+            to,
+            subject,
+            html,
+            text,
+          });
+        } catch {
+          throw brevoErr;
+        }
+      }
+    }
+
     if (!transporter) {
       if (nodeEnv === "production") {
-        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured.");
+        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured (or set BREVO_API_KEY).");
       }
       console.warn(
         `[EMAIL DEV FALLBACK] Gmail SMTP credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
