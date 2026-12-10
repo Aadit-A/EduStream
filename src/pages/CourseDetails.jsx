@@ -802,9 +802,12 @@ export default function CourseDetails() {
         </section>
       )}
 
-      {!loading && !error && currentUser?.role === "student" && isEnrolled && lessons.length > 0 && (
-        <StudentPracticeQuiz courseId={course?.id || selectedCourseId} lessons={lessons} />
-      )}
+      {!loading &&
+        !error &&
+        ((currentUser?.role === "student" && isEnrolled) || currentUser?.role === "admin") &&
+        lessons.length > 0 && (
+          <StudentPracticeQuiz courseId={course?.id || selectedCourseId} lessons={lessons} />
+        )}
       <p
         id="courseError"
         className={`success-message ${error ? "" : "hidden"}`}

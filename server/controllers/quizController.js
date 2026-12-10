@@ -44,13 +44,18 @@ const getCourseQuizzes = async (req, res, next) => {
     }
 
     const quizzes = await Quiz.find(query).sort({ createdAt: 1 });
-    if (isOwnerOrAdmin) {
+    const role = req.user?.role;
+    const isAdmin = role === "admin";
+    const isOwner = assertCourseOwnership(req.user, course);
+
+    if (isOwner && !isAdmin) {
       return res.json(quizzes);
     }
 
-    const studentId = req.user?.role === "student" ? req.user.sub || req.user.id : null;
-    const attempts = studentId
-      ? await QuizAttempt.find({ studentId, courseId }).sort({ attemptedAt: -1 })
+    const attemptUserId =
+      role === "student" || isAdmin ? req.user.sub || req.user.id : null;
+    const attempts = attemptUserId
+      ? await QuizAttempt.find({ studentId: attemptUserId, courseId }).sort({ attemptedAt: -1 })
       : [];
 
     const latestByQuiz = new Map();
@@ -61,13 +66,15 @@ const getCourseQuizzes = async (req, res, next) => {
       }
     }
 
-    const sanitized = quizzes.map((quiz) => {
+    const formatted = quizzes.map((quiz) => {
       const json = quiz.toJSON();
       const attempt = latestByQuiz.get(String(quiz._id));
-      json.questions = (json.questions || []).map((q) => ({
-        prompt: q.prompt,
-        options: q.options,
-      }));
+      if (!isOwnerOrAdmin) {
+        json.questions = (json.questions || []).map((q) => ({
+          prompt: q.prompt,
+          options: q.options,
+        }));
+      }
       if (attempt) {
         const graded = gradeQuestions(quiz.questions, attempt.answers);
         json.latestAttempt = {
@@ -81,7 +88,7 @@ const getCourseQuizzes = async (req, res, next) => {
       return json;
     });
 
-    return res.json(sanitized);
+    return res.json(formatted);
   } catch (error) {
     return next(error);
   }
@@ -207,22 +214,25 @@ const deleteCourseQuiz = async (req, res, next) => {
   }
 };
 
-// POST /quizzes/:quizId/attempt — grade student MCQ attempt & return explanations
+// POST /quizzes/:quizId/attempt — grade student/admin MCQ attempt & return explanations
 const submitQuizAttempt = async (req, res, next) => {
   try {
     const studentId = req.user.sub || req.user.id;
+    const isAdmin = req.user.role === "admin";
     const quiz = await Quiz.findById(req.params.quizId);
-    if (!quiz || !quiz.isPublished) {
+    if (!quiz || (!isAdmin && !quiz.isPublished)) {
       return res.status(404).json({ message: "Published quiz not found." });
     }
 
-    const enrollment = await Enrollment.findOne({
-      studentId,
-      courseId: quiz.courseId,
-      hasAccess: true,
-    });
-    if (!enrollment) {
-      return res.status(403).json({ message: "Active course enrollment is required to attempt this quiz." });
+    if (!isAdmin) {
+      const enrollment = await Enrollment.findOne({
+        studentId,
+        courseId: quiz.courseId,
+        hasAccess: true,
+      });
+      if (!enrollment) {
+        return res.status(403).json({ message: "Active course enrollment is required to attempt this quiz." });
+      }
     }
 
     const answers = Array.isArray(req.body?.answers) ? req.body.answers.map(Number) : [];

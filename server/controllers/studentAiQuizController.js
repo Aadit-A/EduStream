@@ -30,13 +30,15 @@ async function generateStudentPracticeQuiz(req, res, next) {
     }
 
     const studentId = req.user.sub || req.user.id;
-    const enrollment = await Enrollment.findOne({
-      studentId,
-      courseId: course._id,
-      hasAccess: true,
-    });
-    if (!enrollment) {
-      return res.status(403).json({ message: "Active course enrollment is required." });
+    if (req.user.role !== "admin") {
+      const enrollment = await Enrollment.findOne({
+        studentId,
+        courseId: course._id,
+        hasAccess: true,
+      });
+      if (!enrollment) {
+        return res.status(403).json({ message: "Active course enrollment is required." });
+      }
     }
 
     const quiz = await quizGenerationService.generateQuiz({

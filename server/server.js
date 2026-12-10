@@ -22,6 +22,7 @@ const lessonRoutes = require("./routes/lessonRoutes");
 const quizRoutes = require("./routes/quizRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const studentAiQuizRoutes = require("./routes/studentAiQuizRoutes");
+const contactReportRoutes = require("./routes/contactReportRoutes");
 const app = express();
 const allowedOrigins = String(CLIENT_ORIGIN || "")
   .split(",")
@@ -60,6 +61,7 @@ app.use("/lessons", lessonRoutes);
 app.use("/quizzes", quizRoutes);
 app.use("/ai", aiRoutes);
 app.use("/student-ai-quizzes", studentAiQuizRoutes);
+app.use("/contact-reports", contactReportRoutes);
 // Health check endpoints (used by Render and local probes)
 app.get("/", (req, res) => {
   res.json({ message: "LearnFlow API is running", status: "active" });

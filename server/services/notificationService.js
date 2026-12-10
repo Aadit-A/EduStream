@@ -1,7 +1,11 @@
 const Notification = require("../models/Notification");
 const Enrollment = require("../models/Enrollment");
 const User = require("../models/User");
-const { sendNewVideoEmail } = require("./emailService");
+const {
+  sendNewVideoEmail,
+  sendCertificateRevokedEmail,
+  sendAdminReportEmail,
+} = require("./emailService");
 
 // Active SSE connections keyed by string userId
 const sseClients = new Map();
@@ -149,6 +153,111 @@ async function notifyEnrolledStudentsOfUpdate({ course, title, message, videoId 
   return { notifiedCount: inserted.length };
 }
 
+/**
+ * Notifies a student via in-app notification, live SSE push, and email
+ * when an admin deletes their certificate, advising them to contact the instructor.
+ */
+async function notifyStudentOfCertificateRevocation({
+  student,
+  courseId,
+  courseTitle,
+  certificateCode,
+  instructorName,
+  instructorEmail,
+}) {
+  const studentId = student?._id || student?.id || student;
+  const resolvedCourseTitle = courseTitle || "Course";
+  const resolvedInstructorName = instructorName || "your instructor";
+  const contactText = instructorEmail
+    ? `${resolvedInstructorName} (${instructorEmail})`
+    : resolvedInstructorName;
+
+  let notification = null;
+  if (studentId && courseId) {
+    notification = await Notification.create({
+      userId: studentId,
+      courseId,
+      type: "certificate",
+      title: `Certificate Removed: ${resolvedCourseTitle}`,
+      message: `Your certificate${certificateCode ? ` (${certificateCode})` : ""} for "${resolvedCourseTitle}" was removed by an administrator. Please contact your instructor (${contactText}) if there is a misunderstanding.`,
+      isRead: false,
+    });
+    pushSseEvent(studentId, "course_alert", notification.toJSON());
+  }
+
+  let emailSent = false;
+  if (student?.email) {
+    try {
+      await sendCertificateRevokedEmail({
+        to: student.email,
+        name: student.name,
+        courseTitle: resolvedCourseTitle,
+        certificateCode,
+        instructorName: resolvedInstructorName,
+        instructorEmail,
+      });
+      emailSent = true;
+    } catch (emailErr) {
+      console.error(
+        `[EMAIL ERROR] Failed to send certificate removal email to ${student.email}:`,
+        emailErr.message
+      );
+    }
+  }
+
+  return { notification, emailSent };
+}
+
+/**
+ * Notifies all admins via in-app notification, live SSE push, and email
+ * when a new Contact Us report / complaint is filed.
+ */
+async function notifyAdminsOfContactReport({ report }) {
+  const admins = await User.find({ role: "admin" }).select("_id name email");
+  if (!admins.length) return { notifiedCount: 0 };
+
+  const preview =
+    report.message.length > 140 ? `${report.message.slice(0, 140)}...` : report.message;
+
+  const docs = admins.map((admin) => ({
+    userId: admin._id,
+    courseId: null,
+    type: "contact_report",
+    link: "/admin?tab=reports",
+    title: `New ${report.category}: ${report.subject}`,
+    message: `From ${report.name} (${report.email}) — ${preview}`,
+    isRead: false,
+  }));
+
+  const inserted = await Notification.insertMany(docs);
+  for (const notif of inserted) {
+    pushSseEvent(notif.userId, "admin_alert", notif.toJSON());
+  }
+
+  Promise.allSettled(
+    admins
+      .filter((a) => a.email)
+      .map((a) =>
+        sendAdminReportEmail({
+          to: a.email,
+          adminName: a.name,
+          reporterName: report.name,
+          reporterEmail: report.email,
+          category: report.category,
+          subject: report.subject,
+          message: report.message,
+        })
+      )
+  ).then((results) => {
+    const failed = results.filter((r) => r.status === "rejected");
+    if (failed.length > 0) {
+      console.warn(`[EMAIL WARN] ${failed.length} admin report alert email(s) failed to send.`);
+    }
+  });
+
+  return { notifiedCount: inserted.length };
+}
+
 module.exports = {
   registerSseClient,
   unregisterSseClient,
@@ -156,4 +265,6 @@ module.exports = {
   notifyEnrolledStudentsOfVideo,
   notifyStudentsOfNewCourse,
   notifyEnrolledStudentsOfUpdate,
+  notifyStudentOfCertificateRevocation,
+  notifyAdminsOfContactReport,
 };

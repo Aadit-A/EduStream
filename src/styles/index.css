@@ -798,6 +798,112 @@ textarea {
   text-align: right;
 }
 
+.admin-logs-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.admin-logs-controls select {
+  width: auto;
+  min-width: 175px;
+  height: 40px;
+  padding: 0 0.85rem;
+}
+
+.admin-logs-controls .button {
+  height: 40px;
+  padding: 0 1.1rem;
+  white-space: nowrap;
+}
+
+.admin-logs-table th,
+.admin-logs-table td {
+  padding: 1rem 1.25rem;
+  vertical-align: middle;
+  line-height: 1.45;
+}
+
+.admin-logs-table .log-col-action {
+  width: 170px;
+  white-space: nowrap;
+}
+
+.admin-logs-table .log-col-course {
+  min-width: 170px;
+}
+
+.admin-logs-table .log-col-actor {
+  min-width: 210px;
+}
+
+.admin-logs-table .log-col-details {
+  min-width: 240px;
+}
+
+.admin-logs-table .log-col-time {
+  width: 195px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-toolbar-courses {
+  display: grid;
+  grid-template-columns: 1fr 170px 190px auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.admin-content-drawer {
+  margin-top: 1.5rem;
+  padding: 1.35rem;
+  border: 1px solid var(--gray);
+  background-color: var(--bg-page);
+  border-radius: var(--radius-md);
+}
+
+.admin-content-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+
+.admin-content-box {
+  background: var(--white);
+  border: 1px solid var(--gray);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.15rem;
+}
+
+.admin-content-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.admin-content-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--gray);
+  border-radius: var(--radius-sm, 6px);
+  background: #f8fafc;
+}
+
+@media (max-width: 860px) {
+  .admin-toolbar-courses,
+  .admin-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .error-banner {
   padding: 0.9rem 1rem;
   border: 1px solid #fecaca;
@@ -1743,6 +1849,12 @@ textarea {
 .app-container {
   position: relative;
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main-content {
+  flex: 1 0 auto;
 }
 
 .app-container > *:not(.rb-dotgrid-canvas):not(.site-header) {
@@ -3360,5 +3472,401 @@ body,
   .home-marquee-track,
   .bento-preview-bar-fill::after {
     animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   Site Footer, Contact Us, FAQ, Info Pages & Admin Tabs
+   ========================================================================== */
+
+.site-footer {
+  margin-top: 4rem;
+  background-color: #17181C;
+  color: rgba(249, 247, 243, 0.84);
+  border-top: 1px solid rgba(249, 247, 243, 0.1);
+}
+
+.site-footer-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 3.25rem 24px 2rem;
+}
+
+.site-footer-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr 1fr 1.05fr;
+  gap: 2.25rem;
+  padding-bottom: 2.5rem;
+  border-bottom: 1px solid rgba(249, 247, 243, 0.14);
+}
+
+.site-footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: #F9F7F3;
+  margin-bottom: 0.9rem;
+}
+
+.site-footer-brand-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: rgba(249, 247, 243, 0.08);
+  border: 1px solid rgba(249, 247, 243, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #93C5FD;
+}
+
+.site-footer-brand-name {
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.site-footer-brand-name em {
+  font-style: italic;
+  color: #93C5FD;
+}
+
+.site-footer-desc {
+  margin: 0 0 0.85rem;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: rgba(249, 247, 243, 0.72);
+  max-width: 34ch;
+}
+
+.site-footer-tagline {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #C7D2FE;
+}
+
+.site-footer-heading {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #F9F7F3;
+}
+
+.site-footer-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.site-footer-links a {
+  color: rgba(249, 247, 243, 0.74);
+  text-decoration: none;
+  font-size: 0.92rem;
+  transition: color 0.15s ease;
+}
+
+.site-footer-links a:hover {
+  color: #F9F7F3;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.site-footer-contact-copy {
+  margin: 0 0 1rem;
+  font-size: 0.92rem;
+}
+
+.site-footer-contact-link {
+  color: rgba(249, 247, 243, 0.84);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.site-footer-contact-link:hover {
+  color: #F9F7F3;
+}
+
+.site-footer-socials {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.site-footer-social-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid rgba(249, 247, 243, 0.2);
+  background: rgba(249, 247, 243, 0.05);
+  color: #F9F7F3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.site-footer-social-btn:hover {
+  background: rgba(249, 247, 243, 0.12);
+  border-color: rgba(249, 247, 243, 0.36);
+}
+
+.site-footer-linkedin-wrap {
+  position: relative;
+}
+
+.site-footer-linkedin-menu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  min-width: 210px;
+  background: #202228;
+  border: 1px solid rgba(249, 247, 243, 0.18);
+  border-radius: 10px;
+  padding: 0.6rem;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+  z-index: 30;
+}
+
+.site-footer-linkedin-title {
+  margin: 0 0 0.4rem;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(249, 247, 243, 0.6);
+  font-weight: 700;
+}
+
+.site-footer-linkedin-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.55rem;
+  border-radius: 6px;
+  color: #F9F7F3;
+  text-decoration: none;
+  font-size: 0.88rem;
+}
+
+.site-footer-linkedin-item:hover {
+  background: rgba(249, 247, 243, 0.1);
+}
+
+.site-footer-bottom {
+  padding-top: 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.site-footer-credits p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: rgba(249, 247, 243, 0.7);
+  line-height: 1.65;
+}
+
+.site-footer-created-by {
+  color: rgba(249, 247, 243, 0.86) !important;
+}
+
+.site-footer-creator-link {
+  color: #C7D2FE;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.site-footer-creator-link:hover {
+  color: #ffffff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-footer-top-btn {
+  height: 38px;
+  padding: 0 1rem;
+  border-radius: 8px;
+  border: 1px solid rgba(249, 247, 243, 0.22);
+  background: rgba(249, 247, 243, 0.05);
+  color: #F9F7F3;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.site-footer-top-btn:hover {
+  background: rgba(249, 247, 243, 0.12);
+  border-color: rgba(249, 247, 243, 0.36);
+}
+
+/* Contact Us Page */
+.contact-page-shell {
+  max-width: 780px;
+}
+
+.contact-page-header {
+  margin-bottom: 1.5rem;
+}
+
+.contact-page-title {
+  margin: 0 0 0.45rem;
+  font-size: clamp(2.1rem, 4vw, 2.75rem);
+}
+
+.contact-page-subtitle {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 1rem;
+}
+
+.contact-card {
+  padding: 2rem;
+}
+
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.contact-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+/* Info & FAQ Pages */
+.info-page-shell {
+  max-width: 1080px;
+}
+
+.info-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1.25rem;
+}
+
+.info-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.info-team-card {
+  padding: 1.25rem;
+  border: 1px solid var(--gray);
+  border-radius: var(--radius-md);
+  background: var(--white);
+}
+
+.info-steps-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.info-bullet-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  color: var(--text-soft);
+}
+
+.faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.faq-item {
+  border: 1px solid var(--gray);
+  border-radius: var(--radius-md);
+  background: var(--white);
+  overflow: hidden;
+}
+
+.faq-question-btn {
+  width: 100%;
+  padding: 1.05rem 1.25rem;
+  background: transparent;
+  border: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  text-align: left;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--black);
+  cursor: pointer;
+}
+
+.faq-toggle-icon {
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--primary);
+}
+
+.faq-answer {
+  margin: 0;
+  padding: 0 1.25rem 1.1rem;
+  color: var(--text-soft);
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+/* Admin Tabs */
+.admin-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+}
+
+.admin-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  margin-left: 0.5rem;
+  border-radius: 9999px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+@media (max-width: 860px) {
+  .site-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .site-footer-grid,
+  .contact-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .site-footer-linkedin-menu {
+    left: 0;
+    right: auto;
   }
 }
