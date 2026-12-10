@@ -7,6 +7,9 @@ import {
   resetPassword,
 } from "../services/auth.js";
 import OtpVerificationForm from "../components/OtpVerificationForm.jsx";
+import BlurText from "../components/BlurText.jsx";
+import SpotlightCard from "../components/SpotlightCard.jsx";
+import SilkBackground from "../components/SilkBackground.jsx";
 
 export default function Login() {
   const { login, verifyOtp, resendOtp } = useAuth();
@@ -200,10 +203,40 @@ export default function Login() {
       : "Login";
 
   return (
-    <main className="page-shell">
-      <section className="form-card">
+    <main className="page-shell auth-split-shell">
+      <div className="auth-split-grid">
+        <aside className="auth-silk-panel" aria-label="LearnFlow Archive Overview">
+          <SilkBackground speed={1.15} baseColor="#111626" silkColor="#244BFF" highlightColor="#7CA2FF" />
+          <div className="auth-silk-content">
+            <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "1rem" }}>
+              <span className="pulse-beacon-ring" aria-hidden="true" />
+              <span>ENCRYPTED AUTH STUDIO</span>
+            </div>
+            <h2 className="auth-silk-heading">
+              Return to your studio of structured knowledge.
+            </h2>
+            <p className="auth-silk-copy">
+              Pick up right where you left off — study curated course modules, stream HD
+              lessons, test yourself on timed MCQ quizzes, and earn verified certificates.
+            </p>
+            <ul className="auth-silk-points">
+              <li>Two-step OTP security &amp; password recovery</li>
+              <li>Interactive 3D archive &amp; progress tracking</li>
+              <li>Verified completion certificates</li>
+            </ul>
+          </div>
+        </aside>
+
+        <SpotlightCard
+          as="section"
+          theme="light"
+          spotlightColor="#1F3FB0"
+          intensity={0.08}
+          borderGlow={0.5}
+          className="form-card auth-split-card"
+        >
         <p className="eyebrow">{eyebrowText}</p>
-        <h1>{headingText}</h1>
+        <BlurText as="h1" text={headingText} />
 
         {loginBanner && mode === "login" && (
           <div className="success-message" style={{ marginTop: 0, marginBottom: "1.25rem" }} role="status">
@@ -403,7 +436,8 @@ export default function Login() {
             Register here
           </Link>
         </p>
-      </section>
+        </SpotlightCard>
+      </div>
     </main>
   );
 }

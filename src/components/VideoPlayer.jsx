@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React, { useRef, useEffect } from "react";
 import { getVideoStreamUrl } from "../api/api.js";
 
 export default function VideoPlayer({
@@ -8,13 +8,39 @@ export default function VideoPlayer({
   onNext,
   hasPrevious,
   hasNext,
+  initialTime = 0,
+  onTimeProgress,
+  onEnded,
 }) {
   const videoRef = useRef(null);
   const shellRef = useRef(null);
+  const lastReportedRef = useRef(0);
+
+  useEffect(() => {
+    lastReportedRef.current = 0;
+  }, [video?.id]);
 
   if (!video) return null;
 
   const streamUrl = getVideoStreamUrl(video.id);
+
+  const handleLoadedMetadata = () => {
+    if (videoRef.current && initialTime > 0 && Number.isFinite(initialTime)) {
+      const duration = videoRef.current.duration || 0;
+      if (!duration || initialTime < duration - 2) {
+        videoRef.current.currentTime = initialTime;
+      }
+    }
+  };
+
+  const handleTimeUpdate = () => {
+    if (!onTimeProgress || !videoRef.current) return;
+    const current = Math.floor(videoRef.current.currentTime || 0);
+    if (Math.abs(current - lastReportedRef.current) >= 5) {
+      lastReportedRef.current = current;
+      onTimeProgress(current);
+    }
+  };
 
   const handleFullscreen = () => {
     const videoEl = videoRef.current;
@@ -49,6 +75,9 @@ export default function VideoPlayer({
           preload="metadata"
           controlsList="nodownload"
           className="video-element"
+          onLoadedMetadata={handleLoadedMetadata}
+          onTimeUpdate={handleTimeUpdate}
+          onEnded={() => onEnded && onEnded(video)}
         >
           Your browser does not support HTML5 video playback.
         </video>

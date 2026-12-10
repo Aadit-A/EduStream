@@ -210,11 +210,124 @@ function createEmailService(config = {}) {
     });
   }
 
+  async function sendLoginAlertEmail({ to, name, role, timestamp = new Date() }) {
+    const safeName = escapeHtml(name || "there");
+    const safeRole = escapeHtml(role || "user");
+    const formattedTime = escapeHtml(new Date(timestamp).toLocaleString("en-US", { timeZoneName: "short" }));
+    const primaryOrigin = String(clientOrigin || "").split(",")[0].trim().replace(/\/+$/, "");
+    const loginUrl = `${primaryOrigin}/login`;
+    const subject = "Successful sign-in to your LearnFlow account";
+
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow</p>
+        <h2 style="margin: 0 0 12px; font-size: 20px;">Successful Account Sign-In</h2>
+        <p style="margin: 0 0 12px; color: #334155;">Hi ${safeName},</p>
+        <p style="margin: 0 0 16px; color: #334155;">You have successfully signed in to your LearnFlow <strong>${safeRole}</strong> account.</p>
+        <div style="padding: 12px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin: 0 0 20px; font-size: 14px; color: #334155;">
+          <strong>Signed in at:</strong> ${formattedTime}
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #64748b;">If this was not you, please reset your password immediately at <a href="${escapeHtml(loginUrl)}" style="color: #2563eb;">${escapeHtml(loginUrl)}</a> or contact an administrator.</p>
+      </div>
+    `;
+
+    const text = `Hi ${name || "there"},\n\nYou have successfully signed in to your LearnFlow ${role || "user"} account at ${new Date(timestamp).toLocaleString()}.\n\nIf this was not you, please reset your password immediately at ${loginUrl} or contact an administrator.`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+    });
+  }
+
+  async function sendCertificateRevokedEmail({
+    to,
+    name,
+    courseTitle,
+    certificateCode,
+    instructorName,
+    instructorEmail,
+  }) {
+    const safeName = escapeHtml(name || "Student");
+    const safeCourse = escapeHtml(courseTitle || "your course");
+    const safeCertCode = escapeHtml(certificateCode || "");
+    const safeInstructorName = escapeHtml(instructorName || "your course instructor");
+    const safeInstructorEmail = instructorEmail ? escapeHtml(instructorEmail) : "";
+    const contactDetail = safeInstructorEmail
+      ? `${safeInstructorName} (${safeInstructorEmail})`
+      : safeInstructorName;
+    const textContactDetail = instructorEmail
+      ? `${instructorName || "your course instructor"} (${instructorEmail})`
+      : instructorName || "your course instructor";
+
+    const subject = `Certificate Notice: ${courseTitle || "Course Certificate"} Removed`;
+
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow</p>
+        <h2 style="margin: 0 0 12px; font-size: 20px;">Certificate Removed by Administrator</h2>
+        <p style="margin: 0 0 12px; color: #334155;">Hi ${safeName},</p>
+        <p style="margin: 0 0 16px; color: #334155;">Your certificate${safeCertCode ? ` (<strong>${safeCertCode}</strong>)` : ""} for <strong>${safeCourse}</strong> has been deleted by an administrator.</p>
+        <p style="margin: 0 0 16px; color: #334155;">If you believe this was done in error or there is a misunderstanding, please contact your instructor: <strong>${contactDetail}</strong>.</p>
+        <p style="margin: 24px 0 0; font-size: 13px; color: #64748b;">Regards,<br/>The LearnFlow Team</p>
+      </div>
+    `;
+
+    const text = `Hi ${name || "Student"},\n\nYour certificate${certificateCode ? ` (${certificateCode})` : ""} for "${courseTitle || "your course"}" has been deleted by an administrator.\n\nPlease contact your instructor (${textContactDetail}) if there is a misunderstanding.`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+    });
+  }
+
+  async function sendAdminReportEmail({ to, adminName, reporterName, reporterEmail, category, subject: reportSubject, message }) {
+    const safeAdmin = escapeHtml(adminName || "Admin");
+    const safeReporter = escapeHtml(reporterName || "User");
+    const safeReporterEmail = escapeHtml(reporterEmail || "");
+    const safeCategory = escapeHtml(category || "Complaint");
+    const safeReportSubject = escapeHtml(reportSubject || "New Report");
+    const safeMessage = escapeHtml(message || "");
+    const primaryOrigin = String(clientOrigin || "").split(",")[0].trim().replace(/\/+$/, "");
+    const reportsUrl = `${primaryOrigin}/admin?tab=reports`;
+    const subject = `[LearnFlow Report] ${category || "Complaint"}: ${reportSubject}`;
+
+    const html = `
+      <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+        <p style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #2563eb; margin: 0 0 8px;">LearnFlow Admin Alert</p>
+        <h2 style="margin: 0 0 12px; font-size: 20px;">New Contact Us Report Filed</h2>
+        <p style="margin: 0 0 16px; color: #334155;">Hi ${safeAdmin}, a new <strong>${safeCategory}</strong> report was submitted via Contact Us.</p>
+        <div style="padding: 14px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin: 0 0 20px; font-size: 14px; color: #334155;">
+          <p style="margin: 0 0 6px;"><strong>From:</strong> ${safeReporter} (${safeReporterEmail})</p>
+          <p style="margin: 0 0 6px;"><strong>Category:</strong> ${safeCategory}</p>
+          <p style="margin: 0 0 10px;"><strong>Subject:</strong> ${safeReportSubject}</p>
+          <p style="margin: 0; white-space: pre-wrap;">${safeMessage}</p>
+        </div>
+        <a href="${escapeHtml(reportsUrl)}" style="display: inline-block; padding: 12px 20px; background: #0f172a; color: #ffffff; text-decoration: none; border-radius: 8px; font-weight: 600;">Review in Admin Reports</a>
+      </div>
+    `;
+
+    const text = `Hi ${adminName || "Admin"},\n\nA new ${category || "Complaint"} report was filed on LearnFlow.\n\nFrom: ${reporterName} (${reporterEmail})\nSubject: ${reportSubject}\n\n${message}\n\nReview in Admin Reports: ${reportsUrl}`;
+
+    return dispatchEmail({
+      to,
+      subject,
+      html,
+      text,
+    });
+  }
+
   return {
     sendOtpEmail,
     sendWelcomeEmail,
     sendNewVideoEmail,
     sendPasswordResetEmail,
+    sendLoginAlertEmail,
+    sendCertificateRevokedEmail,
+    sendAdminReportEmail,
   };
 }
 
@@ -226,4 +339,7 @@ module.exports = {
   sendWelcomeEmail: defaultEmailService.sendWelcomeEmail,
   sendNewVideoEmail: defaultEmailService.sendNewVideoEmail,
   sendPasswordResetEmail: defaultEmailService.sendPasswordResetEmail,
+  sendLoginAlertEmail: defaultEmailService.sendLoginAlertEmail,
+  sendCertificateRevokedEmail: defaultEmailService.sendCertificateRevokedEmail,
+  sendAdminReportEmail: defaultEmailService.sendAdminReportEmail,
 };
