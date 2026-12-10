@@ -8,18 +8,34 @@ const dotenv = require("dotenv");
 // Load .env relative to server root
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
+function cleanEnv(value, fallback = "") {
+  if (value === undefined || value === null) return fallback;
+  const trimmed = String(value).trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 const PORT = parseInt(process.env.PORT, 10) || 3001;
-const MONGO_URI = process.env.MONGO_URI;
-const NODE_ENV = process.env.NODE_ENV || "development";
+const MONGO_URI = cleanEnv(process.env.MONGO_URI, "");
+const NODE_ENV = cleanEnv(process.env.NODE_ENV, "development");
 const CLIENT_ORIGIN =
-  process.env.CLIENT_ORIGIN ||
-  process.env.RENDER_EXTERNAL_URL ||
+  cleanEnv(process.env.CLIENT_ORIGIN) ||
+  cleanEnv(process.env.RENDER_EXTERNAL_URL) ||
   "http://localhost:5173";
-const JWT_SECRET = process.env.JWT_SECRET || "edustream_jwt_secret_key_2026_super_secure_key_at_least_32_characters";
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
-const GMAIL_USER = process.env.GMAIL_USER || "";
-const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || "";
-const EMAIL_FROM = process.env.EMAIL_FROM || (GMAIL_USER ? `LearnFlow <${GMAIL_USER}>` : "");
+const JWT_SECRET = cleanEnv(
+  process.env.JWT_SECRET,
+  "edustream_jwt_secret_key_2026_super_secure_key_at_least_32_characters"
+);
+const JWT_EXPIRES_IN = cleanEnv(process.env.JWT_EXPIRES_IN, "7d");
+const GMAIL_USER = cleanEnv(process.env.GMAIL_USER, "");
+const GMAIL_APP_PASSWORD = cleanEnv(process.env.GMAIL_APP_PASSWORD, "");
+const EMAIL_FROM =
+  cleanEnv(process.env.EMAIL_FROM) || (GMAIL_USER ? `LearnFlow <${GMAIL_USER}>` : "");
 const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
 const SMTP_PORT = parseInt(process.env.SMTP_PORT, 10) || 465;
 const SMTP_SECURE = process.env.SMTP_SECURE
