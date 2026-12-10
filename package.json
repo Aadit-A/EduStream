@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "build:render": "npm ci && npm ci --prefix server && npm run build",
+    "build": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('server/node_modules'))cp.execSync('npm ci --omit=dev --prefix server',{stdio:'inherit'})\" && vite build",
+    "build:render": "npm ci --include=dev && npm ci --omit=dev --prefix server && vite build",
     "start": "node server/server.js",
     "preview": "vite preview",
     "server": "node server/server.js",
@@ -17,17 +17,17 @@
     "test:security": "node --test server/tests/security.test.js"
   },
   "dependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
     "animejs": "^5.0.1",
     "bcryptjs": "^3.0.3",
     "jsonwebtoken": "^9.0.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^6.28.0",
+    "vite": "^6.0.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
-    "nodemon": "^3.1.14",
-    "vite": "^6.0.0"
+    "nodemon": "^3.1.14"
   }
 }

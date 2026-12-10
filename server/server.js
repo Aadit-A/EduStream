@@ -3,7 +3,7 @@ const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const connectDB = require("./config/db");
-const { PORT, CLIENT_ORIGIN } = require("./config/env");
+const { PORT, CLIENT_ORIGIN, MONGO_URI } = require("./config/env");
 const redisClient = require("./services/redisClient");
 // Middleware
 const requestLogger = require("./middleware/requestLogger");
@@ -122,7 +122,7 @@ app.use(errorHandler);  // Formats errors into consistent JSON
 
 // 4. Start Server
 let server;
-const isStaticOnlyContainer = hasFrontendBundle && !process.env.MONGO_URI;
+const isStaticOnlyContainer = hasFrontendBundle && !MONGO_URI;
 
 if (isStaticOnlyContainer) {
   const staticPort = parseInt(process.env.PORT, 10) || 80;
