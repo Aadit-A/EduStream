@@ -6,6 +6,8 @@ const {
   SMTP_HOST,
   SMTP_PORT,
   SMTP_SECURE,
+  RESEND_API_KEY,
+  RESEND_FROM_EMAIL,
   CLIENT_ORIGIN,
   NODE_ENV,
   OTP_EXPIRY_MINUTES,
@@ -24,7 +26,8 @@ function escapeHtml(value) {
 }
 
 /**
- * Builds an email service instance using Gmail SMTP (supports transporter injection for tests).
+ * Builds an email service instance using Resend HTTPS API (if configured) and/or Gmail SMTP
+ * (supports transporter / fetchImpl injection for tests).
  */
 function createEmailService(config = {}) {
   const gmailUser = config.gmailUser !== undefined ? config.gmailUser : GMAIL_USER;
@@ -35,6 +38,19 @@ function createEmailService(config = {}) {
   const smtpHost = config.smtpHost || SMTP_HOST;
   const smtpPort = config.smtpPort || SMTP_PORT;
   const smtpSecure = config.smtpSecure !== undefined ? config.smtpSecure : SMTP_SECURE;
+  const hasExplicitSmtpOverride =
+    config.transporter !== undefined ||
+    config.gmailUser !== undefined ||
+    config.gmailAppPassword !== undefined;
+  const resendApiKey =
+    config.resendApiKey !== undefined
+      ? config.resendApiKey
+      : hasExplicitSmtpOverride
+      ? ""
+      : RESEND_API_KEY;
+  const resendFromEmail =
+    config.resendFromEmail || RESEND_FROM_EMAIL || fromEmail || "LearnFlow <onboarding@resend.dev>";
+  const fetchImpl = config.fetchImpl || globalThis.fetch;
   const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
   const nodeEnv = config.nodeEnv || NODE_ENV;
   const expiryMinutes = config.expiryMinutes || OTP_EXPIRY_MINUTES;
@@ -49,19 +65,59 @@ function createEmailService(config = {}) {
         user: gmailUser,
         pass: gmailAppPassword.replace(/\s+/g, ""),
       },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
+      connectionTimeout: 6000,
+      greetingTimeout: 6000,
+      socketTimeout: 10000,
     });
   }
 
+  async function sendViaResend({ to, subject, html, text }) {
+    if (typeof fetchImpl !== "function") {
+      throw new Error("Global fetch is unavailable for Resend API.");
+    }
+    const response = await fetchImpl("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: resendFromEmail,
+        to: [to],
+        subject,
+        html,
+        text,
+      }),
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errMsg = data?.message || data?.error?.message || `Resend HTTP ${response.status}`;
+      throw new Error(errMsg);
+    }
+    return { messageId: data.id || "resend-sent", provider: "resend" };
+  }
+
   async function dispatchEmail({ to, subject, html, text, devNote }) {
+    if (resendApiKey && !config.transporter) {
+      try {
+        return await sendViaResend({ to, subject, html, text });
+      } catch (resendErr) {
+        if (!transporter) {
+          throw resendErr;
+        }
+        console.warn(
+          `[EMAIL WARN] Resend failed (${resendErr.message}); falling back to SMTP...`
+        );
+      }
+    }
+
     if (!transporter) {
       if (nodeEnv === "production") {
-        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured.");
+        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured (or set RESEND_API_KEY).");
       }
       console.warn(
-        `[EMAIL DEV FALLBACK] Gmail SMTP credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
+        `[EMAIL DEV FALLBACK] Email credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
       );
       return { messageId: "dev-fallback", mocked: true };
     }

@@ -90,6 +90,9 @@ app.use("/api", apiRouter);
 app.get("/health", (req, res) => {
   res.status(200).json({ status: "ok" });
 });
+app.get("/favicon.ico", (req, res) => {
+  res.status(204).end();
+});
 
 if (hasFrontendBundle) {
   app.use(express.static(distDir));

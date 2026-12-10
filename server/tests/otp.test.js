@@ -190,3 +190,37 @@ test("6. emailService sends login alert email and certificate revocation email",
   assert.ok(sentPayloads[2].html.includes("Grace Hopper"));
   assert.ok(sentPayloads[2].html.includes("/admin?tab=reports"));
 });
+
+test("7. emailService sends email over Resend HTTPS API when RESEND_API_KEY is configured", async () => {
+  const requests = [];
+  const mockFetch = async (url, options) => {
+    requests.push({ url, options, body: JSON.parse(options.body) });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "resend_msg_789" }),
+    };
+  };
+
+  const service = createEmailService({
+    resendApiKey: "re_test_key_123",
+    resendFromEmail: "EduStream LMS <onboarding@resend.dev>",
+    fetchImpl: mockFetch,
+  });
+
+  const result = await service.sendOtpEmail({
+    to: "user@learnflow.io",
+    name: "Ada",
+    otp: "987654",
+    purpose: "login",
+  });
+
+  assert.equal(result.messageId, "resend_msg_789");
+  assert.equal(result.provider, "resend");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "https://api.resend.com/emails");
+  assert.equal(requests[0].options.headers.Authorization, "Bearer re_test_key_123");
+  assert.equal(requests[0].body.from, "EduStream LMS <onboarding@resend.dev>");
+  assert.deepEqual(requests[0].body.to, ["user@learnflow.io"]);
+  assert.ok(requests[0].body.html.includes("987654"));
+});

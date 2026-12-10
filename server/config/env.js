@@ -36,11 +36,14 @@ const GMAIL_USER = cleanEnv(process.env.GMAIL_USER, "");
 const GMAIL_APP_PASSWORD = cleanEnv(process.env.GMAIL_APP_PASSWORD, "");
 const EMAIL_FROM =
   cleanEnv(process.env.EMAIL_FROM) || (GMAIL_USER ? `LearnFlow <${GMAIL_USER}>` : "");
-const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
+const SMTP_HOST = cleanEnv(process.env.SMTP_HOST, "smtp.gmail.com");
 const SMTP_PORT = parseInt(process.env.SMTP_PORT, 10) || 465;
 const SMTP_SECURE = process.env.SMTP_SECURE
   ? process.env.SMTP_SECURE === "true"
   : SMTP_PORT === 465;
+const RESEND_API_KEY = cleanEnv(process.env.RESEND_API_KEY, "");
+const RESEND_FROM_EMAIL =
+  cleanEnv(process.env.RESEND_FROM_EMAIL) || EMAIL_FROM || "LearnFlow <onboarding@resend.dev>";
 const OTP_EXPIRY_MINUTES = parseInt(process.env.OTP_EXPIRY_MINUTES, 10) || 5;
 const OTP_RESEND_COOLDOWN_SECONDS = parseInt(process.env.OTP_RESEND_COOLDOWN_SECONDS, 10) || 60;
 const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS, 10) || 5;
@@ -67,6 +70,8 @@ module.exports = {
   SMTP_HOST,
   SMTP_PORT,
   SMTP_SECURE,
+  RESEND_API_KEY,
+  RESEND_FROM_EMAIL,
   OTP_EXPIRY_MINUTES,
   OTP_RESEND_COOLDOWN_SECONDS,
   OTP_MAX_ATTEMPTS,
