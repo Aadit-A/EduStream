@@ -1,5 +1,6 @@
 const MAX_SOURCE_CHARACTERS = 30000;
 
+// Builds a prompt to summarize lesson notes into key takeaways.
 function buildLessonSummaryPrompt({ lessonTitle, moduleTitle, courseTitle, sourceText }) {
   const cleanSource = String(sourceText || "").trim();
   if (!cleanSource) {
@@ -26,6 +27,7 @@ function buildLessonSummaryPrompt({ lessonTitle, moduleTitle, courseTitle, sourc
   ].join("\n\n");
 }
 
+// Creates the AI lesson summary service bound to a text generator.
 function createSummaryService({ generateText }) {
   if (typeof generateText !== "function") {
     throw new TypeError("A Gemini generateText function is required.");

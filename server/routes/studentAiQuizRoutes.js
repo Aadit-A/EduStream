@@ -4,6 +4,6 @@ const { generateStudentPracticeQuiz } = require("../controllers/studentAiQuizCon
 
 const router = express.Router();
 
-router.post("/lessons/:lessonId/generate", authenticate, authorize("student"), generateStudentPracticeQuiz);
+router.post("/lessons/:lessonId/generate", authenticate, authorize("student", "admin"), generateStudentPracticeQuiz);
 
 module.exports = router;

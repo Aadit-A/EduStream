@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
+// Renders a card container with a proximity-activated pointer spotlight and border glow.
 export default function SpotlightCard({
   children,
   theme = "light",

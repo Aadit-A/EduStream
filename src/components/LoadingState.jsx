@@ -1,5 +1,6 @@
 import React from "react";
 
+// Renders an animated loading placeholder while archive data is fetched.
 export default function LoadingState({ message = "Curating the archive..." }) {
   return (
     <div className="archive-loading-state" role="status" aria-live="polite">

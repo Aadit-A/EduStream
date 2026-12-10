@@ -2,12 +2,14 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { apiGet, apiPost } from "../api/api.js";
 
+// Formats remaining quiz seconds into a zero-padded MM:SS timer string.
 function formatTimer(totalSeconds) {
   const mins = Math.floor(Math.max(0, totalSeconds) / 60);
   const secs = Math.max(0, totalSeconds) % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+// Renders the dedicated timed MCQ quiz runner with countdown timer and explanations.
 export default function QuizAttempt() {
   const { quizId } = useParams();
   const navigate = useNavigate();
@@ -78,6 +80,7 @@ export default function QuizAttempt() {
     return () => clearInterval(timer);
   }, [loading, quiz, result, secondsLeft, handleSubmit]);
 
+  // Confirms leaving an in-progress quiz and returns to the course page.
   const handleQuit = () => {
     if (!result && !window.confirm("Are you sure you want to quit this quiz? Your current answers will not be submitted.")) {
       return;
@@ -89,6 +92,7 @@ export default function QuizAttempt() {
     }
   };
 
+  // Resets submitted quiz answers and restarts the countdown timer for a retake.
   const handleRetake = () => {
     setResult(null);
     setAnswers({});

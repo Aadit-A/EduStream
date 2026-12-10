@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import NotificationBell from "./NotificationBell.jsx";
 
+// Renders minimal line icons for navbar navigation links.
 function NavIcon({ kind }) {
   const shared = {
     width: 16,
@@ -57,10 +58,12 @@ function NavIcon({ kind }) {
   return null;
 }
 
+// Renders the sticky navigation bar with role-aware links, notifications, and logout.
 export default function Navbar() {
   const { currentUser, isLoggedIn, logout } = useAuth();
   const navigate = useNavigate();
 
+  // Logs out the current user and redirects to the login page.
   const handleLogout = () => {
     logout();
     navigate("/login");

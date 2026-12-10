@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { animate } from "animejs";
 
+// Renders an interactive holographic 3D tilt membership card for the profile header.
 export default function ProfileCard({
   name = "Learner",
   title = "Student",
@@ -39,6 +40,7 @@ export default function ProfileCard({
     });
   }, [intro]);
 
+  // Updates 3D tilt and glare coordinates based on pointer position over the card.
   const handlePointerMove = (e) => {
     if (!enableTilt || !cardRef.current) return;
     if (!enableMobileTilt && window.innerWidth <= 768) return;
@@ -51,6 +53,7 @@ export default function ProfileCard({
     setTilt({ rx, ry, gx: px * 100, gy: py * 100, active: true });
   };
 
+  // Resets the profile card tilt and glare back to rest.
   const handlePointerLeave = () => {
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
   };

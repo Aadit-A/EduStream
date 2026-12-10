@@ -12,6 +12,7 @@ import Magnet from "../components/Magnet.jsx";
 import LessonSummaryPanel from "../components/LessonSummaryPanel.jsx";
 import StudentPracticeQuiz from "../components/StudentPracticeQuiz.jsx";
 
+// Renders a left arrow icon for navigation buttons.
 function ArrowLeftIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -21,6 +22,7 @@ function ArrowLeftIcon() {
   );
 }
 
+// Renders a right arrow icon for navigation buttons.
 function ArrowRightIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -67,6 +69,7 @@ function buildCurriculumItems(lessonList = [], videoList = []) {
   return [...mappedLessons, ...standaloneVideos];
 }
 
+// Renders the course workspace with syllabus, readings, video player, quizzes, and certificates.
 export default function CourseDetails() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -212,6 +215,7 @@ export default function CourseDetails() {
     fetchProgress();
   }, [fetchProgress]);
 
+  // Unenrolls the student from the current course after confirmation.
   const handleUnenroll = async () => {
     if (!course?.id) return;
     if (!window.confirm(`Unenroll from "${course.title}"?`)) return;
@@ -229,6 +233,7 @@ export default function CourseDetails() {
     setEnrollStatus({ type: "success", text: `You have unenrolled from "${course.title}".` });
   };
 
+  // Marks a lesson or video item complete or incomplete and updates progress.
   const handleToggleItemComplete = async (item, completed = true) => {
     if (!isLoggedIn || currentUser?.role !== "student" || !course?.id || !item) return;
     setTogglingVideoId(item.id);
@@ -256,6 +261,7 @@ export default function CourseDetails() {
     }
   };
 
+  // Persists the student's current video playback position to the backend.
   const handleSaveTimestamp = async (seconds) => {
     const vidId = activeItem?.video?.id;
     if (!isLoggedIn || currentUser?.role !== "student" || !course?.id || !vidId) return;
@@ -265,6 +271,7 @@ export default function CourseDetails() {
     );
   };
 
+  // Opens an earned certificate or claims a newly eligible certificate modal.
   const handleOpenCertificate = async () => {
     if (progress.certificate) {
       setShowCertificateModal(true);
@@ -283,6 +290,7 @@ export default function CourseDetails() {
     }
   };
 
+  // Records a selected multiple-choice option for a course quiz question.
   const handleSelectQuizOption = (quizId, qIdx, optIdx) => {
     setQuizAnswers((prev) => ({
       ...prev,
@@ -293,6 +301,7 @@ export default function CourseDetails() {
     }));
   };
 
+  // Submits quiz answers for grading and stores returned explanations.
   const handleSubmitQuiz = async (quiz) => {
     if (!quiz?.id) return;
     const answersObj = quizAnswers[quiz.id] || {};
@@ -311,6 +320,7 @@ export default function CourseDetails() {
     }
   };
 
+  // Clears previous quiz results and answers to allow retaking the quiz.
   const handleRetakeQuiz = (quizId) => {
     setQuizResults((prev) => {
       const next = { ...prev };
@@ -320,6 +330,7 @@ export default function CourseDetails() {
     setQuizAnswers((prev) => ({ ...prev, [quizId]: {} }));
   };
 
+  // Enrolls the signed-in student into the current course or prompts login.
   const handleEnroll = async () => {
     if (!isLoggedIn) {
       navigate("/login");
@@ -802,9 +813,12 @@ export default function CourseDetails() {
         </section>
       )}
 
-      {!loading && !error && currentUser?.role === "student" && isEnrolled && lessons.length > 0 && (
-        <StudentPracticeQuiz courseId={course?.id || selectedCourseId} lessons={lessons} />
-      )}
+      {!loading &&
+        !error &&
+        ((currentUser?.role === "student" && isEnrolled) || currentUser?.role === "admin") &&
+        lessons.length > 0 && (
+          <StudentPracticeQuiz courseId={course?.id || selectedCourseId} lessons={lessons} />
+        )}
       <p
         id="courseError"
         className={`success-message ${error ? "" : "hidden"}`}

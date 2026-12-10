@@ -109,6 +109,7 @@ export function getCourseVisuals(title = "Untitled Course", category = "General"
   return { hash, palette, family, height, spineWidth };
 }
 
+// Generates deterministic geometric SVG cover artwork based on course category and hash.
 function renderMotifSVG(family, hash, palette) {
   const variant = hash % 3;
   const stroke = palette.accent;
@@ -253,6 +254,7 @@ function renderMotifSVG(family, hash, palette) {
   );
 }
 
+// Renders a styled editorial book cover for a course.
 export default function CourseCover({
   title = "Untitled Course",
   category = "General",

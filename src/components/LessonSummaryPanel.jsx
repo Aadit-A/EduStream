@@ -1,11 +1,13 @@
 import React, { useState } from "react";
 import { apiPost } from "../api/api.js";
 
+// Renders the collapsible AI summary panel for a course lesson.
 export default function LessonSummaryPanel({ lessonId }) {
   const [summary, setSummary] = useState("");
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  // Requests and displays an AI-generated summary for the current lesson.
   const handleGenerate = async () => {
     if (!lessonId || isLoading) return;
     setIsLoading(true);

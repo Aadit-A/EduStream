@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 
+// Renders an interactive ordered-dither canvas overlay that reveals paper beneath the cursor.
 export default function DitherVeil({
   pixelSize = 3,
   inkColor = "#17181C",

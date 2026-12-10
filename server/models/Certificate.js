@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const crypto = require("crypto");
 
+// Generates a unique year-prefixed certificate verification identifier.
 function generateCertificateCode() {
   const year = new Date().getFullYear();
   const suffix = crypto.randomBytes(4).toString("hex").toUpperCase();

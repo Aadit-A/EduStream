@@ -25,6 +25,7 @@ const upload = multer({
   },
 });
 
+// Handles single video file multipart uploads and surfaces upload errors.
 const handleMulterUpload = (req, res, next) => {
   upload.single("video")(req, res, (err) => {
     if (err) {

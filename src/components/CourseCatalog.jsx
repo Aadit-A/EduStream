@@ -3,6 +3,7 @@ import { animate, stagger } from "animejs";
 import CourseCard from "./CourseCard.jsx";
 import EmptyState from "./EmptyState.jsx";
 
+// Displays the searchable, filterable, and sortable course catalog grid.
 export default function CourseCatalog({
   courses = [],
   sortDirection,

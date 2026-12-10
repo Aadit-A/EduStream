@@ -1,7 +1,22 @@
 // API helper with token-authenticated endpoints and async handling
-const API_BASE = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE) || "http://localhost:3001";
+const envApiBase =
+  typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE
+    ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/+$/, "")
+    : "";
+
+const isLocalhost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+const API_BASE =
+  envApiBase ||
+  (typeof window !== "undefined" && !isLocalhost
+    ? `${window.location.origin}/api`
+    : "http://localhost:3001");
+
 const TOKEN_KEY = "accessToken";
 
+// Builds HTTP request headers with optional JSON content type and Bearer token.
 function requestHeaders(includeJson = false) {
   const headers = includeJson ? { "Content-Type": "application/json" } : {};
   const token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TOKEN_KEY) : null;
@@ -11,6 +26,7 @@ function requestHeaders(includeJson = false) {
   return headers;
 }
 
+// Sends an authenticated GET request and returns parsed JSON or an empty array on failure.
 export async function apiGet(path) {
   try {
     const res = await fetch(`${API_BASE}${path}`, { headers: requestHeaders() });
@@ -22,6 +38,7 @@ export async function apiGet(path) {
   }
 }
 
+// Sends an authenticated POST request with a JSON payload and returns the response.
 export async function apiPost(path, data) {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -41,6 +58,7 @@ export async function apiPost(path, data) {
   }
 }
 
+// Sends an authenticated PATCH request with a JSON payload and returns the response.
 export async function apiPatch(path, data) {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -60,6 +78,7 @@ export async function apiPatch(path, data) {
   }
 }
 
+// Sends an authenticated DELETE request and returns whether it succeeded.
 export async function apiDelete(path) {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -73,6 +92,7 @@ export async function apiDelete(path) {
   }
 }
 
+// Uploads multipart FormData with authentication and returns the server response.
 export async function apiUpload(path, formData) {
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -91,6 +111,7 @@ export async function apiUpload(path, formData) {
   }
 }
 
+// Builds the authenticated streaming URL for a given course video.
 export function getVideoStreamUrl(videoId) {
   const token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TOKEN_KEY) : null;
   const query = token ? `?token=${encodeURIComponent(token)}` : "";

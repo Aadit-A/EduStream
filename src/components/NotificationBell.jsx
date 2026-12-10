@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { API_BASE, TOKEN_KEY, apiGet, apiPatch } from "../api/api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 
+// Renders the student notification bell, dropdown menu, and live SSE toast alerts.
 export default function NotificationBell() {
   const { currentUser, isLoggedIn } = useAuth();
   const navigate = useNavigate();
@@ -13,17 +14,20 @@ export default function NotificationBell() {
   const [toast, setToast] = useState(null);
   const dropdownRef = useRef(null);
 
+  const canReceiveAlerts =
+    isLoggedIn && (currentUser?.role === "student" || currentUser?.role === "admin");
+
   const fetchNotifications = useCallback(async () => {
-    if (!isLoggedIn || currentUser?.role !== "student") return;
+    if (!canReceiveAlerts) return;
     const data = await apiGet("/notifications");
     if (data && Array.isArray(data.notifications)) {
       setNotifications(data.notifications);
       setUnreadCount(data.unreadCount || 0);
     }
-  }, [isLoggedIn, currentUser]);
+  }, [canReceiveAlerts]);
 
   useEffect(() => {
-    if (!isLoggedIn || currentUser?.role !== "student") return;
+    if (!canReceiveAlerts) return;
     fetchNotifications();
 
     const token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TOKEN_KEY) : null;
@@ -49,11 +53,12 @@ export default function NotificationBell() {
 
     eventSource.addEventListener("video_uploaded", handleIncomingAlert);
     eventSource.addEventListener("course_alert", handleIncomingAlert);
+    eventSource.addEventListener("admin_alert", handleIncomingAlert);
 
     return () => {
       eventSource.close();
     };
-  }, [isLoggedIn, currentUser, fetchNotifications]);
+  }, [canReceiveAlerts, fetchNotifications]);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -65,10 +70,11 @@ export default function NotificationBell() {
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
-  if (!isLoggedIn || currentUser?.role !== "student") {
+  if (!canReceiveAlerts) {
     return null;
   }
 
+  // Marks a notification as read and navigates to its linked course or video.
   const handleNotificationClick = async (notif) => {
     if (!notif.isRead) {
       await apiPatch(`/notifications/${notif.id}/read`, {});
@@ -79,11 +85,18 @@ export default function NotificationBell() {
     }
     setIsOpen(false);
     setToast(null);
-    const courseQuery = encodeURIComponent(notif.courseId || "");
-    const videoQuery = notif.videoId ? `&video=${encodeURIComponent(notif.videoId)}` : "";
-    navigate(`/course-details?id=${courseQuery}${videoQuery}`);
+    if (notif.link) {
+      navigate(notif.link);
+      return;
+    }
+    if (notif.courseId) {
+      const courseQuery = encodeURIComponent(notif.courseId);
+      const videoQuery = notif.videoId ? `&video=${encodeURIComponent(notif.videoId)}` : "";
+      navigate(`/course-details?id=${courseQuery}${videoQuery}`);
+    }
   };
 
+  // Marks all student notifications as read via the API.
   const handleMarkAllRead = async () => {
     await apiPatch("/notifications/read-all", {});
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
@@ -145,7 +158,11 @@ export default function NotificationBell() {
           onClick={() => handleNotificationClick(toast)}
         >
           <p className="eyebrow" style={{ marginBottom: "0.2rem" }}>
-            New Video Uploaded
+            {toast.type === "contact_report"
+              ? "New Contact Report"
+              : toast.type === "certificate"
+              ? "Certificate Notice"
+              : "New Alert"}
           </p>
           <strong>{toast.title}</strong>
           <p style={{ margin: "0.25rem 0 0", fontSize: "0.85rem" }}>{toast.message}</p>

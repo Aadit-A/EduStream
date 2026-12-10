@@ -1,5 +1,6 @@
 module.exports = {
   testEnvironment: "node",
-  testMatch: ["<rootDir>/tests/ai/**/*.test.js"],
+  testMatch: ["**/tests/**/*.test.js"],
   clearMocks: true,
+  restoreMocks: true,
 };

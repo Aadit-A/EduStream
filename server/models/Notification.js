@@ -11,11 +11,21 @@ const notificationSchema = new mongoose.Schema(
     courseId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Course",
-      required: true,
+      default: null,
     },
     videoId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Video",
+    },
+    type: {
+      type: String,
+      default: "course",
+      trim: true,
+    },
+    link: {
+      type: String,
+      default: null,
+      trim: true,
     },
     title: {
       type: String,

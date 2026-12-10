@@ -1,6 +1,7 @@
 import React from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar.jsx";
+import Footer from "./components/Footer.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import DotGrid from "./components/DotGrid.jsx";
 import Home from "./pages/Home.jsx";
@@ -13,8 +14,17 @@ import Admin from "./pages/Admin.jsx";
 import Profile from "./pages/Profile.jsx";
 import VerifyCertificate from "./pages/VerifyCertificate.jsx";
 import QuizAttempt from "./pages/QuizAttempt.jsx";
+import About from "./pages/About.jsx";
+import Features from "./pages/Features.jsx";
+import HowItWorks from "./pages/HowItWorks.jsx";
+import Faq from "./pages/Faq.jsx";
+import Contact from "./pages/Contact.jsx";
 
+// Configures application routes, backdrop canvas, navigation bar, and global footer.
 export default function App() {
+  const location = useLocation();
+  const isQuizFullscreen = location.pathname.startsWith("/quiz/");
+
   return (
     <div className="app-container">
       <DotGrid
@@ -26,60 +36,70 @@ export default function App() {
         shockRadius={110}
       />
       <Navbar />
-      <Routes>
-        {/* Home / Protected Dashboard */}
-        <Route path="/" element={<Home />} />
+      <div className="app-main-content">
+        <Routes>
+          {/* Home / Protected Dashboard */}
+          <Route path="/" element={<Home />} />
 
-        {/* Authentication */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+          {/* Public Informational & Support Pages */}
+          <Route path="/about" element={<About />} />
+          <Route path="/features" element={<Features />} />
+          <Route path="/how-it-works" element={<HowItWorks />} />
+          <Route path="/faq" element={<Faq />} />
+          <Route path="/contact" element={<Contact />} />
 
-        {/* Courses */}
-        <Route path="/courses" element={<Courses />} />
-        <Route path="/course-details" element={<CourseDetails />} />
-        <Route path="/verify-certificate/:certificateId" element={<VerifyCertificate />} />
-        <Route
-          path="/quiz/:quizId"
-          element={
-            <ProtectedRoute>
-              <QuizAttempt />
-            </ProtectedRoute>
-          }
-        />
+          {/* Authentication */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
 
-        {/* Authenticated Profile */}
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <Profile />
-            </ProtectedRoute>
-          }
-        />
+          {/* Courses */}
+          <Route path="/courses" element={<Courses />} />
+          <Route path="/course-details" element={<CourseDetails />} />
+          <Route path="/verify-certificate/:certificateId" element={<VerifyCertificate />} />
+          <Route
+            path="/quiz/:quizId"
+            element={
+              <ProtectedRoute>
+                <QuizAttempt />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* Instructor Dashboard */}
-        <Route
-          path="/instructor"
-          element={
-            <ProtectedRoute requiredRole="instructor">
-              <Instructor />
-            </ProtectedRoute>
-          }
-        />
+          {/* Authenticated Profile */}
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* Admin Dashboard */}
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute requiredRole="admin">
-              <Admin />
-            </ProtectedRoute>
-          }
-        />
+          {/* Instructor Dashboard */}
+          <Route
+            path="/instructor"
+            element={
+              <ProtectedRoute requiredRole="instructor">
+                <Instructor />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          {/* Admin Dashboard */}
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute requiredRole="admin">
+                <Admin />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+      {!isQuizFullscreen && <Footer />}
     </div>
   );
 }

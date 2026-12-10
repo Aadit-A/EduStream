@@ -22,6 +22,7 @@ const quizResponseSchema = {
   required: ["questions"],
 };
 
+// Builds a structured prompt instructing AI to create MCQ questions.
 function buildQuizPrompt({ lessonTitle, moduleTitle, courseTitle, sourceText, questionCount }) {
   const material = String(sourceText || "").trim();
   if (!material) {
@@ -53,6 +54,7 @@ function buildQuizPrompt({ lessonTitle, moduleTitle, courseTitle, sourceText, qu
   ].join("\n\n");
 }
 
+// Parses and validates the JSON MCQ array returned by the AI model.
 function parseGeneratedQuestions(output, expectedCount) {
   let parsed;
   try {
@@ -91,6 +93,7 @@ function parseGeneratedQuestions(output, expectedCount) {
   });
 }
 
+// Creates the AI quiz generation service with validation and retries.
 function createQuizGenerationService({ generateText }) {
   if (typeof generateText !== "function") {
     throw new TypeError("A Gemini generateText function is required.");

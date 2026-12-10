@@ -7,6 +7,7 @@ const { VIDEO_STORAGE_MODE } = require("../config/env");
 
 const LOCAL_UPLOAD_DIR = path.resolve(__dirname, "../uploads/videos");
 
+// Returns the MongoDB GridFS bucket instance for storing course videos.
 function getGridFsBucket() {
   if (!mongoose.connection || !mongoose.connection.db) {
     throw new Error("MongoDB connection is not ready for GridFS.");
@@ -16,6 +17,7 @@ function getGridFsBucket() {
   });
 }
 
+// Creates the local video upload directory if it does not already exist.
 function ensureLocalUploadDir() {
   if (!fs.existsSync(LOCAL_UPLOAD_DIR)) {
     fs.mkdirSync(LOCAL_UPLOAD_DIR, { recursive: true });

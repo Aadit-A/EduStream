@@ -8,6 +8,7 @@ import LoadingState from "../components/LoadingState.jsx";
 import CountUp from "../components/CountUp.jsx";
 import "../styles/archive.css";
 
+// Renders the browse courses page with 3D book shelf and searchable catalog.
 export default function Courses() {
   const { currentUser, isLoggedIn } = useAuth();
   const navigate = useNavigate();
@@ -80,6 +81,7 @@ export default function Courses() {
     fetchMyEnrollments();
   }, [fetchMyEnrollments]);
 
+  // Enrolls the student directly from the catalog grid and updates enrollment state.
   const handleEnroll = async (course) => {
     if (!isLoggedIn) {
       navigate("/login");

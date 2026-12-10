@@ -11,6 +11,7 @@ import BlurText from "../components/BlurText.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
 import SilkBackground from "../components/SilkBackground.jsx";
 
+// Renders login, two-step login OTP verification, and password reset flows.
 export default function Login() {
   const { login, verifyOtp, resendOtp } = useAuth();
   const navigate = useNavigate();
@@ -39,6 +40,7 @@ export default function Login() {
   const [loginBanner, setLoginBanner] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Validates login email format and password presence before submission.
   const validateLoginForm = (email, password) => {
     let isValid = true;
     const newErrors = { email: "", password: "" };
@@ -57,6 +59,7 @@ export default function Login() {
     return isValid;
   };
 
+  // Updates controlled login form fields and clears matching validation errors.
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -65,6 +68,7 @@ export default function Login() {
     }
   };
 
+  // Navigates the authenticated user to their role-appropriate destination.
   const redirectByRole = (role) => {
     if (role === "admin") {
       navigate("/admin");
@@ -75,6 +79,7 @@ export default function Login() {
     }
   };
 
+  // Submits login credentials and transitions to OTP verification when required.
   const handleSubmit = async (event) => {
     event.preventDefault();
     setLoginBanner("");
@@ -108,6 +113,7 @@ export default function Login() {
     redirectByRole(result.user?.role);
   };
 
+  // Verifies the login OTP code and redirects the signed-in user.
   const handleVerifyLoginOtp = async (email, otp, purpose) => {
     const result = await verifyOtp(email, otp, purpose);
     if (result.success && result.user) {
@@ -117,6 +123,7 @@ export default function Login() {
     return result;
   };
 
+  // Requests a password-reset OTP for the submitted email address.
   const handleForgotEmailSubmit = async (e) => {
     e.preventDefault();
     setResetError("");
@@ -139,6 +146,7 @@ export default function Login() {
     setMode("forgot_otp");
   };
 
+  // Verifies the password-reset OTP and transitions to setting a new password.
   const handleVerifyResetOtp = async (email, otp) => {
     const result = await verifyResetOtp(email, otp);
     if (result.success && result.resetToken) {
@@ -150,6 +158,7 @@ export default function Login() {
     return result;
   };
 
+  // Validates and submits the new password after reset OTP verification.
   const handleResetPasswordSubmit = async (e) => {
     e.preventDefault();
     setResetError("");

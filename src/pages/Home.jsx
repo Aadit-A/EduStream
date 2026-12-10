@@ -22,6 +22,7 @@ const HEADLINE_WORDS = [
   { text: "library.", italic: true },
 ];
 
+// Renders a right arrow SVG icon.
 function ArrowRightIcon() {
   return (
     <svg
@@ -41,6 +42,7 @@ function ArrowRightIcon() {
   );
 }
 
+// Renders a video camera SVG icon.
 function VideoIcon() {
   return (
     <svg
@@ -69,6 +71,7 @@ const MARQUEE_ITEMS = [
   "Adaptive Streaming Lectures",
 ];
 
+// Renders the public landing showcase or role-specific authenticated dashboard.
 export default function Home() {
   const { currentUser, isLoggedIn, logout, loading } = useAuth();
   const navigate = useNavigate();
@@ -193,6 +196,7 @@ export default function Home() {
     });
   }, [loading, isLoggedIn, currentUser?.role, isLoadingDashboard, enrollments.length]);
 
+  // Logs out the current user and navigates back to the login screen.
   const handleLogout = () => {
     logout();
     navigate("/login");

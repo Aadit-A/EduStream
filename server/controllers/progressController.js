@@ -6,6 +6,7 @@ const Enrollment = require("../models/Enrollment");
 const Certificate = require("../models/Certificate");
 const { issueCertificateIfEligible } = require("./certificateController");
 
+// Computes valid completed items and overall completion percentage.
 function computeCompletion(completedIds, publishedIds) {
   const publishedSet = new Set(publishedIds.map((id) => String(id)));
   const validCompleted = completedIds.filter((id) => publishedSet.has(String(id)));
@@ -14,6 +15,7 @@ function computeCompletion(completedIds, publishedIds) {
   return { validCompleted, total, percent, isCompleted: total > 0 && validCompleted.length >= total };
 }
 
+// Merges lesson and standalone video completion metrics for a course.
 function getUnifiedProgressStats(progress, publishedLessons, publishedVideos) {
   const linkedVideoIds = new Set(
     publishedLessons
@@ -48,6 +50,7 @@ function getUnifiedProgressStats(progress, publishedLessons, publishedVideos) {
   };
 }
 
+// Formats course progress and certificate status for API responses.
 function formatProgressResponse({ courseId, progress, publishedLessons, publishedVideos, certificate }) {
   const { completedItemIds, total, percent, isCompleted } = getUnifiedProgressStats(
     progress,
@@ -298,6 +301,8 @@ const updateVideoTimestamp = async (req, res, next) => {
 };
 
 module.exports = {
+  computeCompletion,
+  getUnifiedProgressStats,
   getCourseProgress,
   toggleLessonComplete,
   toggleVideoComplete,

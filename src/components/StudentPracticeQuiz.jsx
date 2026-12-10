@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { apiPost } from "../api/api.js";
 
+// Renders an interactive AI-generated practice MCQ quiz panel for students.
 export default function StudentPracticeQuiz({ courseId, lessons }) {
   const [lessonId, setLessonId] = useState(lessons[0]?.id || "");
   const [questionCount, setQuestionCount] = useState(5);
@@ -18,6 +19,7 @@ export default function StudentPracticeQuiz({ courseId, lessons }) {
     setMessage("");
   }, [courseId, lessons]);
 
+  // Fetches AI-generated practice questions for the chosen lesson.
   const handleGenerate = async () => {
     if (!lessonId || isGenerating) return;
     setIsGenerating(true);

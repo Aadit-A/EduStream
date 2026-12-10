@@ -13,6 +13,7 @@ const {
 const { notifyEnrolledStudentsOfVideo } = require("../services/notificationService");
 const appEvents = require("../events/appEvents");
 
+// Decodes an optional JWT user from the Authorization header or query string.
 function extractOptionalUser(req) {
   const authHeader = req.get("authorization") || req.headers.authorization || "";
   const [scheme, bearerToken] = authHeader.split(" ");

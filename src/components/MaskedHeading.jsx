@@ -25,6 +25,7 @@ const DEFAULT_ARCHIVE_ART =
 </svg>
 `);
 
+// Renders a heading clipped to textured fill imagery with scroll and spotlight effects.
 export default function MaskedHeading({
   text = "",
   mediaType = "image",
@@ -94,6 +95,7 @@ export default function MaskedHeading({
     return () => observer.disconnect();
   }, [reveal, trigger]);
 
+  // Updates the radial spotlight position across the heading on cursor movement.
   const handleMouseMove = (e) => {
     if (!spotlight || !containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
@@ -102,6 +104,7 @@ export default function MaskedHeading({
     setPointer({ x, y, active: true });
   };
 
+  // Hides the radial spotlight effect when the cursor leaves the heading.
   const handleMouseLeave = () => {
     setPointer((prev) => ({ ...prev, active: false }));
   };

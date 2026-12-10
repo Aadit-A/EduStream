@@ -6,9 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "seed": "node seed.js",
-    "test:security": "node --test tests/security.test.js",
-    "test:ai": "jest --runInBand tests/ai"
+    "test": "jest --runInBand --verbose"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

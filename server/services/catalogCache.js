@@ -4,6 +4,7 @@ const redisClient = require("./redisClient");
 const PREFIX = "learnflow:catalog:v1";
 const VERSION_KEY = `${PREFIX}:version`;
 
+// Executes a Redis command safely with fallback when Redis is unavailable.
 async function runCacheCommand(operation, command, fallback) {
   if (!redisClient?.isReady) return fallback;
 
@@ -19,6 +20,7 @@ async function runCacheCommand(operation, command, fallback) {
   }
 }
 
+// Reads cached published courses for the active catalog cache version.
 function readCatalogCache() {
   return runCacheCommand("read", async (client) => {
     const version = (await client.get(VERSION_KEY)) ?? "initial";
@@ -28,6 +30,7 @@ function readCatalogCache() {
   }, null);
 }
 
+// Stores published courses in Redis under the given cache key.
 function writeCatalogCache(key, courses) {
   return runCacheCommand("write", (client) =>
     client.set(key, JSON.stringify(courses), {
@@ -35,6 +38,7 @@ function writeCatalogCache(key, courses) {
     }), null);
 }
 
+// Rotates the catalog cache version key to invalidate stale entries.
 function invalidateCatalogCache() {
   return runCacheCommand("invalidation", (client) =>
     client.set(VERSION_KEY, randomUUID()), null);

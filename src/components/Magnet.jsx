@@ -11,6 +11,7 @@ export default function Magnet({
   const ref = useRef(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
+  // Pulls the child element smoothly toward the cursor within the configured padding.
   const handleMouseMove = (e) => {
     if (disabled || !ref.current) return;
     const prefersReduced =
@@ -29,6 +30,7 @@ export default function Magnet({
     }
   };
 
+  // Resets the magnetic element offset when the cursor leaves.
   const handleMouseLeave = () => {
     setOffset({ x: 0, y: 0 });
   };

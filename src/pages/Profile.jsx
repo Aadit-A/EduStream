@@ -6,6 +6,7 @@ import ProfileCard from "../components/ProfileCard.jsx";
 import DitherVeil from "../components/DitherVeil.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
 
+// Renders user account settings, holographic profile card, password form, and earned certificates.
 export default function Profile() {
   const { currentUser, setCurrentUser } = useAuth();
   const [name, setName] = useState(currentUser?.name || "");
@@ -40,6 +41,7 @@ export default function Profile() {
     fetchCertificates();
   }, [fetchCertificates]);
 
+  // Updates the authenticated user's display name and syncs session storage.
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     const trimmed = name.trim();
@@ -66,6 +68,7 @@ export default function Profile() {
     setProfileMsg({ type: "success", text: "Profile name updated successfully." });
   };
 
+  // Validates and submits a password update request for the current user.
   const handleChangePassword = async (e) => {
     e.preventDefault();
     if (!passwords.currentPassword || !passwords.newPassword) {

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import CourseCover from "./CourseCover.jsx";
 import SpotlightCard from "./SpotlightCard.jsx";
 
+// Renders a directional arrow icon for course card buttons.
 function ArrowIcon() {
   return (
     <svg
@@ -22,6 +23,7 @@ function ArrowIcon() {
   );
 }
 
+// Renders a video camera icon next to the published video count.
 function VideoIcon() {
   return (
     <svg
@@ -41,6 +43,7 @@ function VideoIcon() {
   );
 }
 
+// Displays a spotlight course card with cover art, metadata, and enroll/open actions.
 export default function CourseCard({
   course,
   index,

@@ -1,9 +1,11 @@
 import React, { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
+// Renders the printable LearnFlow Verified Certificate preview modal.
 export default function CertificateModal({ certificate, onClose }) {
   const navigate = useNavigate();
 
+  // Closes the certificate modal or navigates back to the courses catalog.
   const handleClose = () => {
     if (onClose) {
       onClose();

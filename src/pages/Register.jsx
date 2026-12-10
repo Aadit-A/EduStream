@@ -6,6 +6,7 @@ import BlurText from "../components/BlurText.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
 import SilkBackground from "../components/SilkBackground.jsx";
 
+// Renders new user account registration and email OTP verification.
 export default function Register() {
   const { register, verifyOtp, resendOtp } = useAuth();
   const navigate = useNavigate();
@@ -27,11 +28,13 @@ export default function Register() {
   const [otpChallenge, setOtpChallenge] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Checks whether the provided string matches a standard email address format.
   const validateEmailFormat = (emailValue) => {
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailPattern.test(emailValue);
   };
 
+  // Validates registration name, email, password, and role fields.
   const validateRegistrationForm = (data) => {
     let isValid = true;
     const newErrors = { name: "", email: "", password: "", role: "" };
@@ -63,6 +66,7 @@ export default function Register() {
     return isValid;
   };
 
+  // Updates controlled registration form inputs and clears field errors.
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -71,6 +75,7 @@ export default function Register() {
     }
   };
 
+  // Submits registration details and opens the OTP verification form.
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -94,6 +99,7 @@ export default function Register() {
     }
   };
 
+  // Verifies the registration OTP code and activates the new user session.
   const handleVerifyOtp = async (email, otp, purpose) => {
     const result = await verifyOtp(email, otp, purpose);
     if (result.success && result.user) {

@@ -8,20 +8,35 @@ const dotenv = require("dotenv");
 // Load .env relative to server root
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
+// Trims quotes and whitespace from environment variable values.
+function cleanEnv(value, fallback = "") {
+  if (value === undefined || value === null) return fallback;
+  const trimmed = String(value).trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 const PORT = parseInt(process.env.PORT, 10) || 3001;
-const MONGO_URI = process.env.MONGO_URI;
-const NODE_ENV = process.env.NODE_ENV || "development";
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
-const JWT_SECRET = process.env.JWT_SECRET || "edustream_jwt_secret_key_2026_super_secure_key_at_least_32_characters";
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
-const GMAIL_USER = process.env.GMAIL_USER || "";
-const GMAIL_APP_PASSWORD = process.env.GMAIL_APP_PASSWORD || "";
-const EMAIL_FROM = process.env.EMAIL_FROM || (GMAIL_USER ? `LearnFlow <${GMAIL_USER}>` : "");
-const SMTP_HOST = process.env.SMTP_HOST || "smtp.gmail.com";
-const SMTP_PORT = parseInt(process.env.SMTP_PORT, 10) || 465;
-const SMTP_SECURE = process.env.SMTP_SECURE
-  ? process.env.SMTP_SECURE === "true"
-  : SMTP_PORT === 465;
+const MONGO_URI = cleanEnv(process.env.MONGO_URI, "");
+const NODE_ENV = cleanEnv(process.env.NODE_ENV, "development");
+const CLIENT_ORIGIN =
+  cleanEnv(process.env.CLIENT_ORIGIN) ||
+  cleanEnv(process.env.RENDER_EXTERNAL_URL) ||
+  "http://localhost:5173";
+const JWT_SECRET = cleanEnv(
+  process.env.JWT_SECRET,
+  "edustream_jwt_secret_key_2026_super_secure_key_at_least_32_characters"
+);
+const JWT_EXPIRES_IN = cleanEnv(process.env.JWT_EXPIRES_IN, "7d");
+const EMAIL_FROM = cleanEnv(process.env.EMAIL_FROM, "");
+const BREVO_API_KEY = cleanEnv(process.env.BREVO_API_KEY, "");
+const BREVO_FROM_EMAIL =
+  cleanEnv(process.env.BREVO_FROM_EMAIL) || EMAIL_FROM || "LearnFlow <noreply@learnflow.app>";
 const OTP_EXPIRY_MINUTES = parseInt(process.env.OTP_EXPIRY_MINUTES, 10) || 5;
 const OTP_RESEND_COOLDOWN_SECONDS = parseInt(process.env.OTP_RESEND_COOLDOWN_SECONDS, 10) || 60;
 const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS, 10) || 5;
@@ -42,12 +57,9 @@ module.exports = {
   CLIENT_ORIGIN,
   JWT_SECRET,
   JWT_EXPIRES_IN,
-  GMAIL_USER,
-  GMAIL_APP_PASSWORD,
   EMAIL_FROM,
-  SMTP_HOST,
-  SMTP_PORT,
-  SMTP_SECURE,
+  BREVO_API_KEY,
+  BREVO_FROM_EMAIL,
   OTP_EXPIRY_MINUTES,
   OTP_RESEND_COOLDOWN_SECONDS,
   OTP_MAX_ATTEMPTS,

@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from "react";
 import { getVideoStreamUrl } from "../api/api.js";
 
+// Renders the HTML5 video player with resume seek, progress tracking, and fullscreen.
 export default function VideoPlayer({
   video,
   lessonLabel,
@@ -24,6 +25,7 @@ export default function VideoPlayer({
 
   const streamUrl = getVideoStreamUrl(video.id);
 
+  // Seeks the video element to the student's last saved playback timestamp.
   const handleLoadedMetadata = () => {
     if (videoRef.current && initialTime > 0 && Number.isFinite(initialTime)) {
       const duration = videoRef.current.duration || 0;
@@ -33,6 +35,7 @@ export default function VideoPlayer({
     }
   };
 
+  // Throttles playback position updates every five seconds for resume support.
   const handleTimeUpdate = () => {
     if (!onTimeProgress || !videoRef.current) return;
     const current = Math.floor(videoRef.current.currentTime || 0);
@@ -42,6 +45,7 @@ export default function VideoPlayer({
     }
   };
 
+  // Requests browser fullscreen playback for the active video player.
   const handleFullscreen = () => {
     const videoEl = videoRef.current;
     const shellEl = shellRef.current;

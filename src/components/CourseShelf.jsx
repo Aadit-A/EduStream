@@ -41,6 +41,7 @@ function getArcTransform(offset) {
   return { x, y, z, rotateY, scale, brightness, zIndex };
 }
 
+// Renders the interactive 3D curved book shelf for browsing published courses.
 export default function CourseShelf({ courses = [] }) {
   const navigate = useNavigate();
   const touchStartX = useRef(null);
@@ -167,10 +168,12 @@ export default function CourseShelf({ courses = [] }) {
     return () => window.removeEventListener("keydown", handleKey);
   }, [courses.length, goPrev, goNext]);
 
+  // Records the initial horizontal touch position for swipe navigation.
   const handleTouchStart = (e) => {
     touchStartX.current = e.touches[0].clientX;
   };
 
+  // Detects swipe direction and advances or rewinds the selected course volume.
   const handleTouchEnd = (e) => {
     if (touchStartX.current === null) return;
     const delta = e.changedTouches[0].clientX - touchStartX.current;

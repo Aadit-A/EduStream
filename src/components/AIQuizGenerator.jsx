@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { apiGet, apiPost } from "../api/api.js";
 
+// Renders the instructor UI for generating draft MCQ quiz questions from a lesson.
 export default function AIQuizGenerator({ courseId, onUseQuestions }) {
   const [lessons, setLessons] = useState([]);
   const [lessonId, setLessonId] = useState("");
@@ -33,6 +34,7 @@ export default function AIQuizGenerator({ courseId, onUseQuestions }) {
     return () => { cancelled = true; };
   }, [courseId]);
 
+  // Requests AI-generated MCQ questions for the selected lesson and populates the draft.
   const handleGenerate = async () => {
     if (!lessonId || isGenerating) return;
     setIsGenerating(true);

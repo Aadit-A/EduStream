@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiGet, apiPost, apiPatch, apiDelete } from "../api/api.js";
 import BlurText from "../components/BlurText.jsx";
 import CountUp from "../components/CountUp.jsx";
 import SilkBackground from "../components/SilkBackground.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
+import AdminReportsTab from "../components/AdminReportsTab.jsx";
 
 const ROLES = ["student", "instructor", "admin"];
 const CATEGORIES = [
@@ -20,9 +22,15 @@ const CATEGORIES = [
   "Economics",
 ];
 
+// Renders the administrator dashboard for managing accounts, courses, content, and reports.
 export default function Admin() {
   const { currentUser } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "reports" ? "reports" : "management";
+
   const [users, setUsers] = useState([]);
+  const [contactReports, setContactReports] = useState([]);
+  const [isLoadingReports, setIsLoadingReports] = useState(false);
   const [draftEdits, setDraftEdits] = useState({});
   const [roleFilter, setRoleFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -55,11 +63,34 @@ export default function Admin() {
   const [enrollmentFeedback, setEnrollmentFeedback] = useState({ type: "", text: "" });
   const enrollmentPanelRef = useRef(null);
 
+  // Student certificates state
+  const [studentCertificates, setStudentCertificates] = useState([]);
+  const [isLoadingCertificates, setIsLoadingCertificates] = useState(false);
+  const [certificateFeedback, setCertificateFeedback] = useState({ type: "", text: "" });
+  const certificatePanelRef = useRef(null);
+
+  // Platform-wide course, video & quiz management state
+  const [allCourses, setAllCourses] = useState([]);
+  const [allCourseSearch, setAllCourseSearch] = useState("");
+  const [allCourseStatusFilter, setAllCourseStatusFilter] = useState("all");
+  const [allCourseCompletionFilter, setAllCourseCompletionFilter] = useState("all");
+  const [isLoadingAllCourses, setIsLoadingAllCourses] = useState(false);
+  const [allCoursesFeedback, setAllCoursesFeedback] = useState({ type: "", text: "" });
+
+  // Selected course content (videos & quizzes) drawer
+  const [selectedContentCourse, setSelectedContentCourse] = useState(null);
+  const [courseVideos, setCourseVideos] = useState([]);
+  const [courseQuizzes, setCourseQuizzes] = useState([]);
+  const [isLoadingContent, setIsLoadingContent] = useState(false);
+  const [contentFeedback, setContentFeedback] = useState({ type: "", text: "" });
+  const contentPanelRef = useRef(null);
+
   // Audit logs state
   const [activityLogs, setActivityLogs] = useState([]);
   const [logActionFilter, setLogActionFilter] = useState("all");
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
 
+  // Displays a temporary status banner in the user accounts section.
   const showFeedback = (type, text) => {
     setFeedback({ type, text });
     setTimeout(() => {
@@ -67,6 +98,7 @@ export default function Admin() {
     }, 3500);
   };
 
+  // Displays a temporary status banner in the instructor courses drawer.
   const showCourseFeedback = (type, text) => {
     setCourseFeedback({ type, text });
     setTimeout(() => {
@@ -74,10 +106,35 @@ export default function Admin() {
     }, 3500);
   };
 
+  // Displays a temporary status banner in the student enrollments section.
   const showEnrollmentFeedback = (type, text) => {
     setEnrollmentFeedback({ type, text });
     setTimeout(() => {
       setEnrollmentFeedback({ type: "", text: "" });
+    }, 3500);
+  };
+
+  // Displays a temporary status banner in the student certificates section.
+  const showCertificateFeedback = (type, text) => {
+    setCertificateFeedback({ type, text });
+    setTimeout(() => {
+      setCertificateFeedback({ type: "", text: "" });
+    }, 4500);
+  };
+
+  // Displays a temporary status banner in the global courses table.
+  const showAllCoursesFeedback = (type, text) => {
+    setAllCoursesFeedback({ type, text });
+    setTimeout(() => {
+      setAllCoursesFeedback({ type: "", text: "" });
+    }, 3500);
+  };
+
+  // Displays a temporary status banner in the admin course content inspector.
+  const showContentFeedback = (type, text) => {
+    setContentFeedback({ type, text });
+    setTimeout(() => {
+      setContentFeedback({ type: "", text: "" });
     }, 3500);
   };
 
@@ -100,11 +157,18 @@ export default function Admin() {
   }, []);
 
   const fetchPublishedCourses = useCallback(async () => {
-    const allCourses = await apiGet("/courses");
-    const published = (Array.isArray(allCourses) ? allCourses : []).filter(
+    const all = await apiGet("/courses");
+    const published = (Array.isArray(all) ? all : []).filter(
       (c) => c && c.status === "published"
     );
     setPublishedCourses(published);
+  }, []);
+
+  const fetchAllCourses = useCallback(async () => {
+    setIsLoadingAllCourses(true);
+    const data = await apiGet("/admin/courses");
+    setAllCourses(Array.isArray(data) ? data : []);
+    setIsLoadingAllCourses(false);
   }, []);
 
   const fetchInstructorCourses = useCallback(async (instructorId, statusFilter = "published") => {
@@ -126,6 +190,17 @@ export default function Admin() {
     setIsLoadingEnrollments(false);
   }, []);
 
+  const fetchStudentCertificates = useCallback(async (studentId) => {
+    if (!studentId) {
+      setStudentCertificates([]);
+      return;
+    }
+    setIsLoadingCertificates(true);
+    const data = await apiGet(`/admin/students/${studentId}/certificates`);
+    setStudentCertificates(Array.isArray(data) ? data : []);
+    setIsLoadingCertificates(false);
+  }, []);
+
   const fetchActivityLogs = useCallback(async () => {
     setIsLoadingLogs(true);
     const data = await apiGet("/activity-logs");
@@ -133,14 +208,24 @@ export default function Admin() {
     setIsLoadingLogs(false);
   }, []);
 
+  const fetchContactReports = useCallback(async () => {
+    setIsLoadingReports(true);
+    const data = await apiGet("/contact-reports");
+    setContactReports(Array.isArray(data) ? data : []);
+    setIsLoadingReports(false);
+  }, []);
+
   useEffect(() => {
     if (currentUser?.role === "admin") {
       fetchUsers();
       fetchPublishedCourses();
+      fetchAllCourses();
       fetchActivityLogs();
+      fetchContactReports();
     }
-  }, [currentUser, fetchUsers, fetchPublishedCourses, fetchActivityLogs]);
+  }, [currentUser, fetchUsers, fetchPublishedCourses, fetchAllCourses, fetchActivityLogs, fetchContactReports]);
 
+  // Updates local editable draft fields for a user row in the admin table.
   const handleDraftChange = (userId, field, value) => {
     setDraftEdits((prev) => ({
       ...prev,
@@ -151,6 +236,7 @@ export default function Admin() {
     }));
   };
 
+  // Saves edited user name, role, and verification state to the backend.
   const handleSaveUser = async (userId) => {
     const draft = draftEdits[userId];
     if (!draft) return;
@@ -185,6 +271,7 @@ export default function Admin() {
     await fetchUsers();
   };
 
+  // Deletes a user account after confirmation if it is not the current admin.
   const handleDeleteUser = async (user) => {
     if (String(user.id) === String(currentUser?.id)) {
       showFeedback("error", "You cannot delete your own admin account.");
@@ -212,12 +299,14 @@ export default function Admin() {
     if (selectedStudent?.id === user.id) {
       setSelectedStudent(null);
       setEnrollments([]);
+      setStudentCertificates([]);
     }
 
     showFeedback("success", `Deleted account ${user.email}.`);
     await fetchUsers();
   };
 
+  // Opens the course management panel for a selected instructor.
   const handleOpenInstructorCourses = async (instructor) => {
     setSelectedInstructor(instructor);
     setCourseFilter("published");
@@ -228,6 +317,7 @@ export default function Admin() {
     }, 50);
   };
 
+  // Switches between published and all courses for the selected instructor.
   const handleCourseFilterChange = async (nextFilter) => {
     setCourseFilter(nextFilter);
     if (selectedInstructor) {
@@ -235,6 +325,7 @@ export default function Admin() {
     }
   };
 
+  // Creates a new course on behalf of the selected instructor.
   const handleAddCourseForInstructor = async (e) => {
     e.preventDefault();
     if (!selectedInstructor) return;
@@ -266,8 +357,11 @@ export default function Admin() {
     showCourseFeedback("success", `Added "${created.title}" (${created.status}) for ${selectedInstructor.name}.`);
     await fetchInstructorCourses(selectedInstructor.id, courseFilter);
     await fetchPublishedCourses();
+    await fetchAllCourses();
+    await fetchActivityLogs();
   };
 
+  // Deletes a course owned by the selected instructor after confirmation.
   const handleDeleteInstructorCourse = async (course) => {
     if (!selectedInstructor) return;
     const confirmed = window.confirm(`Delete course "${course.title}"?`);
@@ -279,32 +373,219 @@ export default function Admin() {
       return;
     }
 
+    if (selectedContentCourse?.id === course.id) {
+      setSelectedContentCourse(null);
+      setCourseVideos([]);
+      setCourseQuizzes([]);
+    }
+
     showCourseFeedback("success", `Deleted "${course.title}".`);
     await fetchInstructorCourses(selectedInstructor.id, courseFilter);
     await fetchPublishedCourses();
+    await fetchAllCourses();
+    await fetchActivityLogs();
   };
 
-  const handleOpenStudentEnrollments = async (student) => {
+  // Toggles whether a course's curriculum is marked complete for certificates.
+  const handleToggleCourseCompletion = async (course, targetSource = "global") => {
+    const nextComplete = !course.isContentComplete;
+    const res = await apiPatch(`/admin/courses/${course.id}`, {
+      isContentComplete: nextComplete,
+    });
+    const notify = targetSource === "instructor" ? showCourseFeedback : showAllCoursesFeedback;
+
+    if (!res || !res.course) {
+      notify("error", res?.message || "Failed to update course completion status.");
+      return;
+    }
+
+    notify(
+      "success",
+      `"${course.title}" marked as ${nextComplete ? "Completed" : "Not Completed"}.`
+    );
+    await fetchAllCourses();
+    if (selectedInstructor) {
+      await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    }
+    if (selectedContentCourse?.id === course.id) {
+      setSelectedContentCourse(res.course);
+    }
+    await fetchActivityLogs();
+  };
+
+  // Toggles a course's publication status between published and draft.
+  const handleToggleCoursePublishStatus = async (course, targetSource = "global") => {
+    const nextStatus = course.status === "published" ? "draft" : "published";
+    const res = await apiPatch(`/admin/courses/${course.id}`, {
+      status: nextStatus,
+    });
+    const notify = targetSource === "instructor" ? showCourseFeedback : showAllCoursesFeedback;
+
+    if (!res || !res.course) {
+      notify("error", res?.message || "Failed to update course publish status.");
+      return;
+    }
+
+    notify("success", `"${course.title}" is now ${nextStatus}.`);
+    await fetchAllCourses();
+    await fetchPublishedCourses();
+    if (selectedInstructor) {
+      await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    }
+    if (selectedContentCourse?.id === course.id) {
+      setSelectedContentCourse(res.course);
+    }
+    await fetchActivityLogs();
+  };
+
+  // Permanently deletes a course and its assets from the global admin table.
+  const handleDeleteCourseGlobal = async (course) => {
+    const confirmed = window.confirm(
+      `Permanently delete course "${course.title}" and all its videos, lessons, quizzes, and enrollments?`
+    );
+    if (!confirmed) return;
+
+    const ok = await apiDelete(`/admin/courses/${course.id}`);
+    if (!ok) {
+      showAllCoursesFeedback("error", "Failed to delete course.");
+      return;
+    }
+
+    if (selectedContentCourse?.id === course.id) {
+      setSelectedContentCourse(null);
+      setCourseVideos([]);
+      setCourseQuizzes([]);
+    }
+
+    showAllCoursesFeedback("success", `Deleted "${course.title}".`);
+    await fetchAllCourses();
+    await fetchPublishedCourses();
+    if (selectedInstructor) {
+      await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    }
+    await fetchActivityLogs();
+  };
+
+  // Loads lessons, videos, and quizzes for inspecting a selected course's content.
+  const handleOpenCourseContent = async (course) => {
+    setSelectedContentCourse(course);
+    setContentFeedback({ type: "", text: "" });
+    setIsLoadingContent(true);
+    const data = await apiGet(`/admin/courses/${course.id}/content`);
+    setIsLoadingContent(false);
+
+    if (data && data.course) {
+      setSelectedContentCourse(data.course);
+      setCourseVideos(Array.isArray(data.videos) ? data.videos : []);
+      setCourseQuizzes(Array.isArray(data.quizzes) ? data.quizzes : []);
+    } else {
+      setCourseVideos([]);
+      setCourseQuizzes([]);
+    }
+
+    setTimeout(() => {
+      contentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  // Deletes an uploaded course video from the admin content inspector.
+  const handleDeleteVideo = async (video) => {
+    const confirmed = window.confirm(
+      `Delete video "${video.title}" from "${selectedContentCourse?.title || "this course"}"?`
+    );
+    if (!confirmed) return;
+
+    const ok = await apiDelete(`/admin/videos/${video.id}`);
+    if (!ok) {
+      showContentFeedback("error", "Failed to delete video.");
+      return;
+    }
+
+    showContentFeedback("success", `Deleted video "${video.title}".`);
+    setCourseVideos((prev) => prev.filter((v) => v.id !== video.id));
+    await fetchAllCourses();
+    if (selectedInstructor) {
+      await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    }
+    await fetchActivityLogs();
+  };
+
+  // Deletes a quiz and its student attempts from the admin content inspector.
+  const handleDeleteQuiz = async (quiz) => {
+    const confirmed = window.confirm(
+      `Delete quiz "${quiz.title}" and its student attempts from "${selectedContentCourse?.title || "this course"}"?`
+    );
+    if (!confirmed) return;
+
+    const ok = await apiDelete(`/admin/quizzes/${quiz.id}`);
+    if (!ok) {
+      showContentFeedback("error", "Failed to delete quiz.");
+      return;
+    }
+
+    showContentFeedback("success", `Deleted quiz "${quiz.title}".`);
+    setCourseQuizzes((prev) => prev.filter((q) => q.id !== quiz.id));
+    await fetchAllCourses();
+    if (selectedInstructor) {
+      await fetchInstructorCourses(selectedInstructor.id, courseFilter);
+    }
+    await fetchActivityLogs();
+  };
+
+  // Loads enrollments and certificates for a selected student and scrolls into view.
+  const handleOpenStudentEnrollments = async (student, scrollTarget = "enrollments") => {
     setSelectedStudent(student);
     setShowAllEnrollments(false);
     setSelectedCourseToGrant("");
     setEnrollmentFeedback({ type: "", text: "" });
-    await fetchEnrollments(student.id);
+    setCertificateFeedback({ type: "", text: "" });
+    await Promise.all([fetchEnrollments(student.id), fetchStudentCertificates(student.id)]);
     setTimeout(() => {
-      enrollmentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (scrollTarget === "certificates" && certificatePanelRef.current) {
+        certificatePanelRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        enrollmentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     }, 50);
   };
 
+  // Loads and displays every student course enrollment across the platform.
   const handleOpenAllEnrollments = async () => {
     setSelectedStudent(null);
     setShowAllEnrollments(true);
+    setStudentCertificates([]);
     setEnrollmentFeedback({ type: "", text: "" });
+    setCertificateFeedback({ type: "", text: "" });
     await fetchEnrollments(null);
     setTimeout(() => {
       enrollmentPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   };
 
+  // Revokes and deletes a student's verified certificate after confirmation.
+  const handleDeleteStudentCertificate = async (cert) => {
+    const confirmed = window.confirm(
+      `Delete certificate ${cert.certificateId} for "${cert.courseTitle}" earned by ${cert.studentName}? The student will receive an in-app notification and email advising them to contact the instructor if there is a misunderstanding.`
+    );
+    if (!confirmed) return;
+
+    const ok = await apiDelete(`/admin/certificates/${cert.id}`);
+    if (!ok) {
+      showCertificateFeedback("error", "Failed to delete certificate.");
+      return;
+    }
+
+    showCertificateFeedback(
+      "success",
+      `Deleted certificate ${cert.certificateId}. Student has been notified in-app and via email.`
+    );
+    if (selectedStudent) {
+      await fetchStudentCertificates(selectedStudent.id);
+    }
+    await fetchActivityLogs();
+  };
+
+  // Grants a selected student enrollment access to a published course.
   const handleGrantStudentCourse = async (e) => {
     e.preventDefault();
     if (!selectedStudent || !selectedCourseToGrant) {
@@ -327,6 +608,7 @@ export default function Admin() {
     await fetchEnrollments(selectedStudent.id);
   };
 
+  // Toggles a student's active access permission on an existing enrollment.
   const handleToggleAccess = async (enrollment) => {
     const nextAccess = !enrollment.hasAccess;
     const res = await apiPatch(`/admin/enrollments/${enrollment.id}`, {
@@ -342,6 +624,7 @@ export default function Admin() {
     await fetchEnrollments(selectedStudent ? selectedStudent.id : null);
   };
 
+  // Removes a student enrollment record after confirmation.
   const handleDeleteEnrollment = async (enrollment) => {
     const courseTitle = enrollment.courseId?.title || "this course";
     const confirmed = window.confirm(`Remove enrollment for "${courseTitle}"?`);
@@ -368,6 +651,20 @@ export default function Admin() {
     return true;
   });
 
+  const filteredAllCourses = allCourses.filter((c) => {
+    if (allCourseStatusFilter !== "all" && c.status !== allCourseStatusFilter) return false;
+    if (allCourseCompletionFilter === "completed" && !c.isContentComplete) return false;
+    if (allCourseCompletionFilter === "incomplete" && c.isContentComplete) return false;
+    if (allCourseSearch.trim()) {
+      const q = allCourseSearch.trim().toLowerCase();
+      const titleMatch = (c.title || "").toLowerCase().includes(q);
+      const catMatch = (c.category || "").toLowerCase().includes(q);
+      const instMatch = (c.instructorId?.name || "").toLowerCase().includes(q);
+      if (!titleMatch && !catMatch && !instMatch) return false;
+    }
+    return true;
+  });
+
   const stats = {
     total: users.length,
     students: users.filter((u) => u.role === "student").length,
@@ -386,7 +683,7 @@ export default function Admin() {
           </div>
           <BlurText as="h1" text="Admin Account Panel" className="masthead-title" />
           <p className="masthead-desc">
-            View, filter, update roles, manage instructor published courses, and control student course access on LearnFlow.
+            Manage user accounts, course statuses, videos, quizzes, student enrollments, and certificates on LearnFlow.
           </p>
         </div>
       </section>
@@ -420,6 +717,40 @@ export default function Admin() {
         </SpotlightCard>
       </section>
 
+      <div className="admin-tab-bar" role="tablist" aria-label="Admin workspace tabs">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "management"}
+          className={`button ${activeTab === "management" ? "" : "secondary"}`}
+          onClick={() => setSearchParams({})}
+        >
+          Platform Management
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "reports"}
+          className={`button ${activeTab === "reports" ? "" : "secondary"}`}
+          onClick={() => setSearchParams({ tab: "reports" })}
+        >
+          Contact Reports
+          {contactReports.filter((r) => r.status === "open").length > 0 && (
+            <span className="admin-tab-count">
+              {contactReports.filter((r) => r.status === "open").length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === "reports" ? (
+        <AdminReportsTab
+          reports={contactReports}
+          isLoading={isLoadingReports}
+          onRefresh={fetchContactReports}
+        />
+      ) : (
+        <>
       <section className="panel-card" style={{ marginTop: "1.5rem" }}>
         <div className="admin-toolbar">
           <input
@@ -558,17 +889,26 @@ export default function Admin() {
                               className="button secondary admin-role-btn"
                               onClick={() => handleOpenInstructorCourses(user)}
                             >
-                              Published Courses
+                              Courses
                             </button>
                           )}
                           {user.role === "student" && (
-                            <button
-                              type="button"
-                              className="button secondary admin-role-btn"
-                              onClick={() => handleOpenStudentEnrollments(user)}
-                            >
-                              Enrollments
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className="button secondary"
+                                onClick={() => handleOpenStudentEnrollments(user, "enrollments")}
+                              >
+                                Enrollments
+                              </button>
+                              <button
+                                type="button"
+                                className="button secondary"
+                                onClick={() => handleOpenStudentEnrollments(user, "certificates")}
+                              >
+                                Certificates
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
@@ -595,6 +935,300 @@ export default function Admin() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* COURSE, VIDEO & QUIZ MANAGEMENT */}
+      <section className="panel-card" style={{ marginTop: "2rem" }} aria-labelledby="allCoursesHeading">
+        <div className="section-header-row" style={{ marginBottom: "1rem" }}>
+          <div>
+            <p className="eyebrow">Curriculum &amp; Moderation</p>
+            <h2 id="allCoursesHeading" style={{ margin: 0 }}>
+              Courses, Videos &amp; Quizzes
+            </h2>
+          </div>
+          <button
+            type="button"
+            className="button secondary"
+            onClick={fetchAllCourses}
+            disabled={isLoadingAllCourses}
+          >
+            {isLoadingAllCourses ? "Refreshing..." : "Refresh Courses"}
+          </button>
+        </div>
+
+        <div className="admin-toolbar-courses">
+          <input
+            type="search"
+            placeholder="Search courses by title, category, or instructor..."
+            value={allCourseSearch}
+            onChange={(e) => setAllCourseSearch(e.target.value)}
+            aria-label="Search courses"
+          />
+          <select
+            value={allCourseStatusFilter}
+            onChange={(e) => setAllCourseStatusFilter(e.target.value)}
+            aria-label="Filter courses by publish status"
+          >
+            <option value="all">All Statuses</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+          </select>
+          <select
+            value={allCourseCompletionFilter}
+            onChange={(e) => setAllCourseCompletionFilter(e.target.value)}
+            aria-label="Filter courses by completion status"
+          >
+            <option value="all">All Completion</option>
+            <option value="completed">Completed</option>
+            <option value="incomplete">Not Completed</option>
+          </select>
+        </div>
+
+        {allCoursesFeedback.text && (
+          <div
+            className={allCoursesFeedback.type === "error" ? "error-banner" : "success-message"}
+            style={{ marginTop: "1rem" }}
+            role="status"
+          >
+            <p style={{ margin: 0 }}>{allCoursesFeedback.text}</p>
+          </div>
+        )}
+
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Instructor</th>
+                <th>Visibility</th>
+                <th>Completion Status</th>
+                <th>Content</th>
+                <th className="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoadingAllCourses && allCourses.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="placeholder-text">
+                    Loading courses...
+                  </td>
+                </tr>
+              ) : filteredAllCourses.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="placeholder-text">
+                    No matching courses found.
+                  </td>
+                </tr>
+              ) : (
+                filteredAllCourses.map((course) => (
+                  <tr key={course.id}>
+                    <td>
+                      <strong>{course.title}</strong>
+                      <br />
+                      <span className="placeholder-text" style={{ fontSize: "0.8rem" }}>
+                        {course.category}
+                      </span>
+                    </td>
+                    <td>
+                      {course.instructorId?.name || "Unknown"}
+                      {course.instructorId?.email && (
+                        <>
+                          <br />
+                          <span className="placeholder-text" style={{ fontSize: "0.8rem" }}>
+                            {course.instructorId.email}
+                          </span>
+                        </>
+                      )}
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          course.status === "published" ? "badge-published" : "badge-draft"
+                        }`}
+                      >
+                        {course.status}
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          course.isContentComplete ? "badge-published" : "badge-draft"
+                        }`}
+                      >
+                        {course.isContentComplete ? "Completed" : "Not Completed"}
+                      </span>
+                    </td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {course.videoCount || 0} video{course.videoCount === 1 ? "" : "s"} ·{" "}
+                      {course.quizCount || 0} quiz{course.quizCount === 1 ? "" : "zes"}
+                    </td>
+                    <td>
+                      <div className="admin-row-actions">
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => handleToggleCourseCompletion(course, "global")}
+                        >
+                          {course.isContentComplete ? "Mark Not Completed" : "Mark Completed"}
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary"
+                          onClick={() => handleToggleCoursePublishStatus(course, "global")}
+                        >
+                          {course.status === "published" ? "Set Draft" : "Publish"}
+                        </button>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => handleOpenCourseContent(course)}
+                        >
+                          Videos &amp; Quizzes
+                        </button>
+                        <button
+                          type="button"
+                          className="button danger-btn"
+                          onClick={() => handleDeleteCourseGlobal(course)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {selectedContentCourse && (
+          <div ref={contentPanelRef} className="admin-content-drawer">
+            <div className="admin-course-header">
+              <div>
+                <p className="eyebrow">Course Content Moderation</p>
+                <h3 style={{ margin: 0 }}>
+                  {selectedContentCourse.title}{" "}
+                  <span className="placeholder-text" style={{ fontSize: "0.9rem", fontWeight: 500 }}>
+                    ({selectedContentCourse.category})
+                  </span>
+                </h3>
+              </div>
+              <div className="admin-row-actions">
+                <Link
+                  to={`/course-details?id=${encodeURIComponent(selectedContentCourse.id)}`}
+                  className="button secondary"
+                >
+                  Open Course
+                </Link>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setSelectedContentCourse(null);
+                    setCourseVideos([]);
+                    setCourseQuizzes([]);
+                  }}
+                >
+                  Close Content
+                </button>
+              </div>
+            </div>
+
+            {contentFeedback.text && (
+              <div
+                className={contentFeedback.type === "error" ? "error-banner" : "success-message"}
+                style={{ marginTop: "1rem" }}
+                role="status"
+              >
+                <p style={{ margin: 0 }}>{contentFeedback.text}</p>
+              </div>
+            )}
+
+            {isLoadingContent ? (
+              <p className="placeholder-text" style={{ marginTop: "1rem" }}>
+                Loading course videos and quizzes...
+              </p>
+            ) : (
+              <div className="admin-content-grid">
+                <div className="admin-content-box">
+                  <h4 style={{ margin: 0 }}>Videos ({courseVideos.length})</h4>
+                  {courseVideos.length === 0 ? (
+                    <p className="placeholder-text" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
+                      No videos uploaded in this course.
+                    </p>
+                  ) : (
+                    <ul className="admin-content-list">
+                      {courseVideos.map((video) => (
+                        <li key={video.id} className="admin-content-item">
+                          <div>
+                            <strong>{video.title}</strong>
+                            <br />
+                            <span className="placeholder-text" style={{ fontSize: "0.8rem" }}>
+                              {video.isPublished ? "Published" : "Draft"}
+                              {video.fileSize
+                                ? ` · ${(video.fileSize / (1024 * 1024)).toFixed(1)} MB`
+                                : ""}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="button danger-btn"
+                            style={{ padding: "0.4rem 0.85rem", fontSize: "0.82rem" }}
+                            onClick={() => handleDeleteVideo(video)}
+                          >
+                            Delete Video
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="admin-content-box">
+                  <h4 style={{ margin: 0 }}>Quizzes ({courseQuizzes.length})</h4>
+                  {courseQuizzes.length === 0 ? (
+                    <p className="placeholder-text" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
+                      No quizzes created in this course.
+                    </p>
+                  ) : (
+                    <ul className="admin-content-list">
+                      {courseQuizzes.map((quiz) => (
+                        <li key={quiz.id} className="admin-content-item">
+                          <div>
+                            <strong>{quiz.title}</strong>
+                            <br />
+                            <span className="placeholder-text" style={{ fontSize: "0.8rem" }}>
+                              {quiz.moduleTitle || "Module 1"} · {(quiz.questions || []).length} question
+                              {(quiz.questions || []).length === 1 ? "" : "s"} ·{" "}
+                              {quiz.isPublished ? "Published" : "Draft"}
+                            </span>
+                          </div>
+                          <div className="admin-row-actions">
+                            <Link
+                              to={`/quiz/${encodeURIComponent(quiz.id)}`}
+                              className="button secondary"
+                              style={{ padding: "0.4rem 0.85rem", fontSize: "0.82rem", height: "auto" }}
+                            >
+                              Attempt Quiz
+                            </Link>
+                            <button
+                              type="button"
+                              className="button danger-btn"
+                              style={{ padding: "0.4rem 0.85rem", fontSize: "0.82rem" }}
+                              onClick={() => handleDeleteQuiz(quiz)}
+                            >
+                              Delete Quiz
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {selectedInstructor && (
@@ -712,21 +1346,22 @@ export default function Admin() {
                 <tr>
                   <th>Title</th>
                   <th>Category</th>
-                  <th>Status</th>
+                  <th>Visibility</th>
+                  <th>Completion</th>
                   <th>Description</th>
-                  <th>Action</th>
+                  <th className="actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoadingCourses ? (
                   <tr>
-                    <td colSpan={5} className="placeholder-text">
+                    <td colSpan={6} className="placeholder-text">
                       Loading instructor courses...
                     </td>
                   </tr>
                 ) : instructorCourses.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="placeholder-text">
+                    <td colSpan={6} className="placeholder-text">
                       No {courseFilter === "published" ? "published " : ""}courses found for this instructor.
                     </td>
                   </tr>
@@ -746,16 +1381,40 @@ export default function Admin() {
                           {course.status}
                         </span>
                       </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            course.isContentComplete ? "badge-published" : "badge-draft"
+                          }`}
+                        >
+                          {course.isContentComplete ? "Completed" : "Not Completed"}
+                        </span>
+                      </td>
                       <td>{course.description || "—"}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="button danger-btn"
-                          style={{ padding: "0.45rem 0.85rem", fontSize: "0.85rem" }}
-                          onClick={() => handleDeleteInstructorCourse(course)}
-                        >
-                          Delete
-                        </button>
+                        <div className="admin-row-actions">
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => handleToggleCourseCompletion(course, "instructor")}
+                          >
+                            {course.isContentComplete ? "Mark Not Completed" : "Mark Completed"}
+                          </button>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={() => handleOpenCourseContent(course)}
+                          >
+                            Videos &amp; Quizzes
+                          </button>
+                          <button
+                            type="button"
+                            className="button danger-btn"
+                            onClick={() => handleDeleteInstructorCourse(course)}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -789,6 +1448,7 @@ export default function Admin() {
                 setSelectedStudent(null);
                 setShowAllEnrollments(false);
                 setEnrollments([]);
+                setStudentCertificates([]);
               }}
             >
               Close
@@ -905,12 +1565,115 @@ export default function Admin() {
               </tbody>
             </table>
           </div>
+
+          {selectedStudent && (
+            <div
+              ref={certificatePanelRef}
+              style={{ marginTop: "2rem", paddingTop: "1.5rem", borderTop: "1px solid var(--gray)" }}
+            >
+              <div className="admin-course-header" style={{ marginBottom: "1rem" }}>
+                <div>
+                  <p className="eyebrow">Certificate Moderation</p>
+                  <h3 style={{ margin: 0 }}>
+                    Earned Certificates for {selectedStudent.name}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => fetchStudentCertificates(selectedStudent.id)}
+                  disabled={isLoadingCertificates}
+                >
+                  {isLoadingCertificates ? "Refreshing..." : "Refresh Certificates"}
+                </button>
+              </div>
+
+              {certificateFeedback.text && (
+                <div
+                  className={certificateFeedback.type === "error" ? "error-banner" : "success-message"}
+                  style={{ marginBottom: "1rem" }}
+                  role="status"
+                >
+                  <p style={{ margin: 0 }}>{certificateFeedback.text}</p>
+                </div>
+              )}
+
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Certificate ID</th>
+                      <th>Course</th>
+                      <th>Instructor</th>
+                      <th>Issued On</th>
+                      <th className="actions-col">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoadingCertificates ? (
+                      <tr>
+                        <td colSpan={5} className="placeholder-text">
+                          Loading certificates...
+                        </td>
+                      </tr>
+                    ) : studentCertificates.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="placeholder-text">
+                          This student has no issued certificates.
+                        </td>
+                      </tr>
+                    ) : (
+                      studentCertificates.map((cert) => (
+                        <tr key={cert.id}>
+                          <td>
+                            <code>{cert.certificateId}</code>
+                          </td>
+                          <td>
+                            <strong>{cert.courseTitle}</strong>
+                            <br />
+                            <span className="placeholder-text" style={{ fontSize: "0.8rem" }}>
+                              {cert.courseCategory || "General"}
+                            </span>
+                          </td>
+                          <td>
+                            {cert.courseId?.instructorId?.name || cert.instructorName || "Instructor"}
+                            {cert.courseId?.instructorId?.email && (
+                              <>
+                                <br />
+                                <span className="placeholder-text" style={{ fontSize: "0.8rem" }}>
+                                  {cert.courseId.instructorId.email}
+                                </span>
+                              </>
+                            )}
+                          </td>
+                          <td style={{ whiteSpace: "nowrap" }}>
+                            {cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString() : "—"}
+                          </td>
+                          <td>
+                            <div className="admin-row-actions">
+                              <button
+                                type="button"
+                                className="button danger-btn"
+                                onClick={() => handleDeleteStudentCertificate(cert)}
+                              >
+                                Delete Certificate
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
       {/* AUDIT LOG VIEWER */}
       <section className="panel-card" style={{ marginTop: "2rem" }} aria-labelledby="auditLogHeading">
-        <div className="section-header-row" style={{ marginBottom: "1rem" }}>
+        <div className="section-header-row" style={{ marginBottom: "1.25rem" }}>
           <div>
             <p className="eyebrow">System Audit Trail</p>
             <h2 id="auditLogHeading" style={{ margin: 0 }}>
@@ -918,7 +1681,7 @@ export default function Admin() {
             </h2>
           </div>
 
-          <div className="actions" style={{ marginTop: 0 }}>
+          <div className="admin-logs-controls">
             <select
               aria-label="Filter activity logs by action"
               value={logActionFilter}
@@ -941,21 +1704,21 @@ export default function Admin() {
           </div>
         </div>
 
-        <div className="table-scroll">
-          <table>
+        <div className="admin-table-wrap">
+          <table className="admin-table admin-logs-table">
             <thead>
               <tr>
-                <th>Action</th>
-                <th>Course Title</th>
-                <th>Performed By</th>
-                <th>Details</th>
-                <th>Timestamp</th>
+                <th className="log-col-action">Action</th>
+                <th className="log-col-course">Course Title</th>
+                <th className="log-col-actor">Performed By</th>
+                <th className="log-col-details">Details</th>
+                <th className="log-col-time">Timestamp</th>
               </tr>
             </thead>
             <tbody>
               {isLoadingLogs ? (
                 <tr>
-                  <td colSpan="5" className="placeholder-text">
+                  <td colSpan={5} className="placeholder-text">
                     Loading activity logs...
                   </td>
                 </tr>
@@ -967,7 +1730,7 @@ export default function Admin() {
                   if (filtered.length === 0) {
                     return (
                       <tr>
-                        <td colSpan="5" className="placeholder-text">
+                        <td colSpan={5} className="placeholder-text">
                           No matching activity logs found.
                         </td>
                       </tr>
@@ -975,7 +1738,7 @@ export default function Admin() {
                   }
                   return filtered.map((log) => (
                     <tr key={log.id}>
-                      <td>
+                      <td className="log-col-action">
                         <span
                           className={`badge ${
                             log.action === "COURSE_PUBLISHED"
@@ -986,10 +1749,10 @@ export default function Admin() {
                           {log.action}
                         </span>
                       </td>
-                      <td>
+                      <td className="log-col-course">
                         <strong>{log.courseTitle}</strong>
                       </td>
-                      <td>
+                      <td className="log-col-actor">
                         {log.performedBy?.name || "Unknown"}
                         {log.performedBy?.email && (
                           <>
@@ -1000,8 +1763,8 @@ export default function Admin() {
                           </>
                         )}
                       </td>
-                      <td>{log.details || "—"}</td>
-                      <td>
+                      <td className="log-col-details">{log.details || "—"}</td>
+                      <td className="log-col-time">
                         {log.timestamp
                           ? new Date(log.timestamp).toLocaleString()
                           : "—"}
@@ -1014,6 +1777,8 @@ export default function Admin() {
           </table>
         </div>
       </section>
+        </>
+      )}
     </main>
   );
 }

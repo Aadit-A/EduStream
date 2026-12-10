@@ -14,6 +14,7 @@ const geminiClient = createGeminiClient();
 const summaryService = createSummaryService(geminiClient);
 const quizGenerationService = createQuizGenerationService(geminiClient);
 
+// Generates and returns an AI summary for a course lesson.
 async function generateLessonSummary(req, res, next) {
   try {
     const lesson = await Lesson.findById(req.params.lessonId).populate(
@@ -60,6 +61,7 @@ async function generateLessonSummary(req, res, next) {
   }
 }
 
+// Generates draft MCQ quiz questions from lesson content using AI.
 async function generateLessonQuiz(req, res, next) {
   try {
     const questionCount = Number(req.body?.questionCount ?? 5);

@@ -2,6 +2,7 @@ import React from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 
+// Guards routes against unauthenticated users or mismatched user roles.
 export default function ProtectedRoute({ children, requiredRole }) {
   const { currentUser, isLoggedIn, loading } = useAuth();
 

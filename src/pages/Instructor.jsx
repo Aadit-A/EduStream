@@ -21,6 +21,7 @@ const CATEGORIES = [
   "Economics",
 ];
 
+// Renders the instructor studio for authoring courses, content, videos, quizzes, and tracking students.
 export default function Instructor() {
   const { currentUser, logout, loading } = useAuth();
   const navigate = useNavigate();
@@ -96,6 +97,7 @@ export default function Instructor() {
   const [courseVideos, setCourseVideos] = useState([]);
   const [isLoadingVideos, setIsLoadingVideos] = useState(false);
 
+  // Displays a temporary feedback message in the specified instructor form section.
   const showMsg = (key, text) => {
     setMessages((prev) => ({ ...prev, [key]: text }));
     setTimeout(() => {
@@ -190,6 +192,7 @@ export default function Instructor() {
     }
   };
 
+  // Saves updated title, category, and description edits for a course.
   const handleSaveCourseEdit = async () => {
     const id = selectedEditId;
     const title = editForm.title.trim();
@@ -256,11 +259,13 @@ export default function Instructor() {
     setIsLoadingVideos(false);
   }, []);
 
+  // Selects a course for video uploads and loads its uploaded video list.
   const handleSelectUploadCourse = async (courseId) => {
     setUploadCourseId(courseId);
     await fetchCourseVideosForInstructor(courseId);
   };
 
+  // Uploads a standalone video file to the selected instructor course.
   const handleUploadVideo = async (e) => {
     e.preventDefault();
     if (!uploadCourseId) {
@@ -301,6 +306,7 @@ export default function Instructor() {
     await fetchCourseVideosForInstructor(uploadCourseId);
   };
 
+  // Toggles the published visibility of a course video.
   const handleToggleVideoPublish = async (video) => {
     const res = await apiPatch(`/videos/${video.id}`, {
       isPublished: !video.isPublished,
@@ -316,6 +322,7 @@ export default function Instructor() {
     await fetchCourseVideosForInstructor(uploadCourseId);
   };
 
+  // Deletes an uploaded course video after confirmation.
   const handleDeleteVideo = async (video) => {
     if (!window.confirm(`Delete video "${video.title}"?`)) return;
     const ok = await apiDelete(`/videos/${video.id}`);
@@ -339,11 +346,13 @@ export default function Instructor() {
     setIsLoadingLessons(false);
   }, []);
 
+  // Selects a course in the content builder and loads its structured lessons.
   const handleSelectContentCourse = (courseId) => {
     setContentCourseId(courseId);
     fetchCourseLessonsForInstructor(courseId);
   };
 
+  // Creates a new text reading or video lesson inside the selected course.
   const handleCreateLesson = async (e) => {
     e.preventDefault();
     if (!contentCourseId) {
@@ -400,6 +409,7 @@ export default function Instructor() {
     await fetchCourseLessonsForInstructor(contentCourseId);
   };
 
+  // Toggles whether a structured lesson is published to students.
   const handleToggleLessonPublish = async (lesson) => {
     const res = await apiPatch(`/lessons/${lesson.id}`, {
       isPublished: !lesson.isPublished,
@@ -412,6 +422,7 @@ export default function Instructor() {
     await fetchCourseLessonsForInstructor(contentCourseId);
   };
 
+  // Deletes a structured lesson after confirmation.
   const handleDeleteLesson = async (lesson) => {
     if (!window.confirm(`Delete lesson "${lesson.title}"?`)) return;
     const ok = await apiDelete(`/lessons/${lesson.id}`);
@@ -423,6 +434,7 @@ export default function Instructor() {
     await fetchCourseLessonsForInstructor(contentCourseId);
   };
 
+  // Marks a course curriculum as complete or in progress for certificate eligibility.
   const handleToggleCourseContentComplete = async (course) => {
     if (!course?.id) return;
     const nextState = !course.isContentComplete;
@@ -474,11 +486,13 @@ export default function Instructor() {
     setIsLoadingQuizzes(false);
   }, []);
 
+  // Selects a course in the quiz builder and loads its quizzes.
   const handleSelectQuizCourse = (courseId) => {
     setQuizCourseId(courseId);
     fetchCourseQuizzesForInstructor(courseId);
   };
 
+  // Updates a quiz question's prompt, correct option index, or explanation.
   const handleQuestionChange = (qIdx, field, value) => {
     setQuizForm((prev) => {
       const updated = prev.questions.map((q, idx) =>
@@ -488,6 +502,7 @@ export default function Instructor() {
     });
   };
 
+  // Updates an answer choice string within a draft MCQ question.
   const handleOptionChange = (qIdx, optIdx, value) => {
     setQuizForm((prev) => {
       const updated = prev.questions.map((q, idx) => {
@@ -499,6 +514,7 @@ export default function Instructor() {
     });
   };
 
+  // Appends a new blank MCQ question to the quiz builder form.
   const handleAddQuestion = () => {
     setQuizForm((prev) => ({
       ...prev,
@@ -509,6 +525,7 @@ export default function Instructor() {
     }));
   };
 
+  // Removes an MCQ question from the quiz builder when more than one exists.
   const handleRemoveQuestion = (qIdx) => {
     setQuizForm((prev) => ({
       ...prev,
@@ -516,6 +533,7 @@ export default function Instructor() {
     }));
   };
 
+  // Validates and saves a new timed MCQ quiz to the selected course.
   const handleCreateQuiz = async (e) => {
     e.preventDefault();
     if (!quizCourseId) {
@@ -553,6 +571,7 @@ export default function Instructor() {
     await fetchCourseQuizzesForInstructor(quizCourseId);
   };
 
+  // Populates the quiz builder form with AI-generated MCQ questions.
   const handleUseGeneratedQuiz = (generatedQuiz) => {
     setQuizForm({
       moduleTitle: generatedQuiz.moduleTitle || "Module 1",
@@ -564,6 +583,7 @@ export default function Instructor() {
     showMsg("quizMsg", "AI questions loaded as a draft. Review and edit them before saving.");
   };
 
+  // Toggles whether a quiz is published and visible to enrolled students.
   const handleToggleQuizPublish = async (quiz) => {
     const res = await apiPatch(`/quizzes/${quiz.id}`, { isPublished: !quiz.isPublished });
     if (!res || !res.id) {
@@ -574,6 +594,7 @@ export default function Instructor() {
     await fetchCourseQuizzesForInstructor(quizCourseId);
   };
 
+  // Deletes a quiz from the course after confirmation.
   const handleDeleteQuiz = async (quiz) => {
     if (!window.confirm(`Delete quiz "${quiz.title}"?`)) return;
     const ok = await apiDelete(`/quizzes/${quiz.id}`);

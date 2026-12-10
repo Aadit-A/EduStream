@@ -1,5 +1,6 @@
 import React from "react";
 
+// Renders an archive-themed empty state placeholder card.
 export default function EmptyState({
   title = "Your library awaits.",
   message = "New courses will appear here as instructors publish them.",

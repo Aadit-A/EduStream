@@ -25,6 +25,7 @@ const upload = multer({
   },
 });
 
+// Conditionally parses multipart video uploads when attaching a lesson video.
 const optionalVideoUpload = (req, res, next) => {
   if (req.is("multipart/form-data")) {
     upload.single("video")(req, res, (err) => {

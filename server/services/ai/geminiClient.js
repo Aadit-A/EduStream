@@ -11,6 +11,7 @@ function createGeminiClient({
 } = {}) {
   let clientPromise;
 
+  // Lazily initializes and returns the configured Google GenAI client.
   async function getClient() {
     if (!apiKey) {
       const error = new Error("Gemini AI is not configured on this server.");
@@ -24,6 +25,7 @@ function createGeminiClient({
     return clientPromise;
   }
 
+  // Sends a prompt to the Gemini model and returns the generated text.
   async function generateText(input, options = {}) {
     if (typeof input !== "string" || !input.trim()) {
       throw new TypeError("Gemini prompt must be a non-empty string.");

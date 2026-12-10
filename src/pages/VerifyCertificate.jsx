@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { API_BASE } from "../api/api.js";
 import CertificateModal from "../components/CertificateModal.jsx";
 
+// Verifies a certificate ID via the API and renders the public credential sheet.
 export default function VerifyCertificate() {
   const { certificateId } = useParams();
   const [loading, setLoading] = useState(true);

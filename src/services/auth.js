@@ -1,9 +1,11 @@
 import { apiGet, apiPost, TOKEN_KEY } from "../api/api.js";
 
+// Fetches the list of platform users from the API.
 export async function getUsers() {
   return await apiGet("/users");
 }
 
+// Saves the JWT token and sanitized user profile to sessionStorage.
 function persistSession(result) {
   const currentUser = result.user || {
     id: result.id,
@@ -20,6 +22,7 @@ function persistSession(result) {
   return currentUser;
 }
 
+// Calls the registration endpoint to initiate signup OTP verification.
 export async function registerUser(userData) {
   const newUser = {
     name: userData.name.trim(),
@@ -54,6 +57,7 @@ export async function registerUser(userData) {
   };
 }
 
+// Authenticates user credentials or starts login OTP verification.
 export async function loginUser(email, password) {
   const normalizedEmail = String(email).trim().toLowerCase();
   const result = await apiPost("/auth/login", {
@@ -85,6 +89,7 @@ export async function loginUser(email, password) {
   };
 }
 
+// Verifies a signup or login OTP and persists the issued user session.
 export async function verifyOtp(email, otp, purpose) {
   const normalizedEmail = String(email).trim().toLowerCase();
   const result = await apiPost("/auth/verify-otp", {
@@ -108,6 +113,7 @@ export async function verifyOtp(email, otp, purpose) {
   };
 }
 
+// Requests a new verification OTP for signup, login, or password reset.
 export async function resendOtp(email, purpose) {
   const normalizedEmail = String(email).trim().toLowerCase();
   const result = await apiPost("/auth/resend-otp", {
@@ -130,6 +136,7 @@ export async function resendOtp(email, purpose) {
   };
 }
 
+// Initiates password recovery by sending a reset OTP to the user's email.
 export async function requestPasswordReset(email) {
   const normalizedEmail = String(email).trim().toLowerCase();
   const result = await apiPost("/auth/forgot-password", { email: normalizedEmail });
@@ -150,6 +157,7 @@ export async function requestPasswordReset(email) {
   };
 }
 
+// Verifies a password-reset OTP and returns a short-lived reset token.
 export async function verifyResetOtp(email, otp) {
   const normalizedEmail = String(email).trim().toLowerCase();
   const result = await apiPost("/auth/verify-reset-otp", {
@@ -172,6 +180,7 @@ export async function verifyResetOtp(email, otp) {
   };
 }
 
+// Submits a new password authorized by the verified reset token.
 export async function resetPassword(resetToken, newPassword, confirmPassword) {
   const result = await apiPost("/auth/reset-password", {
     resetToken,
@@ -213,10 +222,12 @@ export function getCurrentUser() {
   }
 }
 
+// Returns true when a valid user session exists in storage.
 export function isLoggedIn() {
   return Boolean(getCurrentUser());
 }
 
+// Clears stored auth session keys and optionally redirects to the login page.
 export function logoutUser(redirect = true) {
   if (typeof sessionStorage !== "undefined") {
     sessionStorage.removeItem("currentUser");
@@ -227,6 +238,7 @@ export function logoutUser(redirect = true) {
   }
 }
 
+// Redirects unauthenticated visitors to the login page and returns auth status.
 export function requireLogin() {
   if (!isLoggedIn()) {
     if (typeof window !== "undefined") {
@@ -237,6 +249,7 @@ export function requireLogin() {
   return true;
 }
 
+// Checks whether the current user matches the required role or redirects home.
 export function requireRole(requiredRole) {
   const currentUser = getCurrentUser();
 

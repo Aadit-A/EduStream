@@ -3,7 +3,10 @@ FROM node:24-bookworm-slim AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --include=dev
+
+COPY server/package.json server/package-lock.json ./server/
+RUN npm ci --omit=dev --prefix server
 
 COPY . .
 
@@ -12,9 +15,14 @@ ENV VITE_API_BASE=$VITE_API_BASE
 
 RUN npm run build
 
-FROM nginx:alpine
+FROM node:24-bookworm-slim
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+WORKDIR /app
 
-EXPOSE 80
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server ./server
+RUN mkdir -p server/logs
+
+EXPOSE 80 3001
+
+CMD ["node", "server/server.js"]

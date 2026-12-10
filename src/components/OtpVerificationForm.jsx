@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 
+// Renders the 6-digit OTP verification form with resend cooldown timer.
 export default function OtpVerificationForm({
   email,
   purpose,
@@ -23,12 +24,14 @@ export default function OtpVerificationForm({
     return () => clearInterval(timer);
   }, [cooldown]);
 
+  // Sanitizes OTP input to at most six numeric digits.
   const handleOtpChange = (e) => {
     const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 6);
     setOtp(digitsOnly);
     if (error) setError("");
   };
 
+  // Submits the entered 6-digit OTP code for verification.
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -48,6 +51,7 @@ export default function OtpVerificationForm({
     }
   };
 
+  // Requests a fresh OTP code and restarts the resend cooldown timer.
   const handleResend = async () => {
     if (cooldown > 0 || isResending) return;
     setError("");

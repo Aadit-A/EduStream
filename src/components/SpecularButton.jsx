@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+// Renders a dark button or link with a cursor-tracking specular border highlight.
 export default function SpecularButton({
   children,
   to,
