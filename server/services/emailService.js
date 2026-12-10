@@ -1,14 +1,7 @@
-const nodemailer = require("nodemailer");
 const {
-  GMAIL_USER,
-  GMAIL_APP_PASSWORD,
-  GMAIL_CLIENT_ID,
-  GMAIL_CLIENT_SECRET,
-  GMAIL_REFRESH_TOKEN,
+  BREVO_API_KEY,
+  BREVO_FROM_EMAIL,
   EMAIL_FROM,
-  SMTP_HOST,
-  SMTP_PORT,
-  SMTP_SECURE,
   CLIENT_ORIGIN,
   NODE_ENV,
   OTP_EXPIRY_MINUTES,
@@ -26,186 +19,84 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function parseSenderAddress(rawSender) {
+  const match = String(rawSender || "").match(/^(.*?)<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, "") || "LearnFlow",
+      email: match[2].trim(),
+    };
+  }
+  return {
+    name: "LearnFlow",
+    email: String(rawSender || "").trim(),
+  };
+}
+
 /**
- * Builds an email service instance using Gmail REST API (OAuth2 over HTTPS) with
- * optional Gmail SMTP fallback (supports transporter / fetchImpl injection for tests).
+ * Builds an email service instance using Brevo Transactional Email HTTPS API
+ * (supports fetchImpl injection for unit tests).
  */
 function createEmailService(config = {}) {
-  const gmailUser = config.gmailUser !== undefined ? config.gmailUser : GMAIL_USER;
-  const gmailAppPassword =
-    config.gmailAppPassword !== undefined ? config.gmailAppPassword : GMAIL_APP_PASSWORD;
+  const brevoApiKey =
+    config.brevoApiKey !== undefined ? config.brevoApiKey : BREVO_API_KEY;
   const fromEmail =
-    config.fromEmail || EMAIL_FROM || (gmailUser ? `LearnFlow <${gmailUser}>` : "");
-  const smtpHost = config.smtpHost || SMTP_HOST;
-  const smtpPort = config.smtpPort || SMTP_PORT;
-  const smtpSecure = config.smtpSecure !== undefined ? config.smtpSecure : SMTP_SECURE;
-  const hasExplicitSmtpOverride =
-    config.transporter !== undefined ||
-    config.gmailUser !== undefined ||
-    config.gmailAppPassword !== undefined;
-  const gmailClientId =
-    config.gmailClientId !== undefined
-      ? config.gmailClientId
-      : hasExplicitSmtpOverride
-      ? ""
-      : GMAIL_CLIENT_ID;
-  const gmailClientSecret =
-    config.gmailClientSecret !== undefined
-      ? config.gmailClientSecret
-      : hasExplicitSmtpOverride
-      ? ""
-      : GMAIL_CLIENT_SECRET;
-  const gmailRefreshToken =
-    config.gmailRefreshToken !== undefined
-      ? config.gmailRefreshToken
-      : hasExplicitSmtpOverride
-      ? ""
-      : GMAIL_REFRESH_TOKEN;
-  const hasGmailApiConfig = Boolean(gmailClientId && gmailClientSecret && gmailRefreshToken);
+    config.fromEmail ||
+    config.brevoFromEmail ||
+    BREVO_FROM_EMAIL ||
+    EMAIL_FROM ||
+    "LearnFlow <noreply@learnflow.app>";
   const fetchImpl = config.fetchImpl || globalThis.fetch;
   const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
   const nodeEnv = config.nodeEnv || NODE_ENV;
   const expiryMinutes = config.expiryMinutes || OTP_EXPIRY_MINUTES;
 
-  let cachedAccessToken = null;
-  let cachedTokenExpiresAt = 0;
-
-  let transporter = config.transporter || null;
-  if (!transporter && gmailUser && gmailAppPassword) {
-    transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpSecure,
-      auth: {
-        user: gmailUser,
-        pass: gmailAppPassword.replace(/\s+/g, ""),
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-    });
-  }
-
-  function buildRawMimeMessage({ from, to, subject, html, text }) {
-    const boundary = `learnflow_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-    const encodedSubject = `=?UTF-8?B?${Buffer.from(String(subject || ""), "utf8").toString("base64")}?=`;
-    const plainBody = Buffer.from(String(text || ""), "utf8").toString("base64");
-    const htmlBody = Buffer.from(String(html || ""), "utf8").toString("base64");
-
-    const lines = [
-      ...(from ? [`From: ${from}`] : []),
-      `To: ${to}`,
-      `Subject: ${encodedSubject}`,
-      "MIME-Version: 1.0",
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      "",
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      plainBody,
-      "",
-      `--${boundary}`,
-      'Content-Type: text/html; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      htmlBody,
-      "",
-      `--${boundary}--`,
-    ];
-
-    return Buffer.from(lines.join("\r\n"), "utf8").toString("base64url");
-  }
-
-  async function getGmailAccessToken() {
-    if (cachedAccessToken && Date.now() < cachedTokenExpiresAt) {
-      return cachedAccessToken;
-    }
-    if (typeof fetchImpl !== "function") {
-      throw new Error("Global fetch is unavailable for Gmail API.");
-    }
-    const body = new URLSearchParams({
-      client_id: gmailClientId,
-      client_secret: gmailClientSecret,
-      refresh_token: gmailRefreshToken,
-      grant_type: "refresh_token",
-    });
-
-    const tokenRes = await fetchImpl("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: body.toString(),
-      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
-    });
-    const tokenData = await tokenRes.json().catch(() => ({}));
-    if (!tokenRes.ok || !tokenData.access_token) {
-      const errMsg =
-        tokenData?.error_description || tokenData?.error || `OAuth2 HTTP ${tokenRes.status}`;
-      throw new Error(`Gmail API token error: ${errMsg}`);
-    }
-
-    const expiresInSec = Number(tokenData.expires_in) || 3500;
-    cachedAccessToken = tokenData.access_token;
-    cachedTokenExpiresAt = Date.now() + Math.max(60, expiresInSec - 60) * 1000;
-    return cachedAccessToken;
-  }
-
-  async function sendViaGmailApi({ to, subject, html, text }) {
-    const accessToken = await getGmailAccessToken();
-    const raw = buildRawMimeMessage({
-      from: fromEmail || gmailUser,
-      to,
-      subject,
-      html,
-      text,
-    });
-
-    const sendRes = await fetchImpl(
-      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ raw }),
-        signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
-      }
-    );
-    const sendData = await sendRes.json().catch(() => ({}));
-    if (!sendRes.ok) {
-      const errMsg = sendData?.error?.message || `Gmail API HTTP ${sendRes.status}`;
-      throw new Error(errMsg);
-    }
-    return { messageId: sendData.id || "gmail-api-sent", provider: "gmail-api" };
-  }
-
   async function dispatchEmail({ to, subject, html, text, devNote }) {
-    if (hasGmailApiConfig && !config.transporter) {
-      return sendViaGmailApi({ to, subject, html, text });
-    }
-
-    if (!transporter) {
+    if (!brevoApiKey) {
       if (nodeEnv === "production") {
-        throw new Error(
-          "GMAIL_USER and GMAIL_APP_PASSWORD must be configured (or set GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, and GMAIL_REFRESH_TOKEN)."
-        );
+        throw new Error("BREVO_API_KEY must be configured.");
       }
       console.warn(
-        `[EMAIL DEV FALLBACK] Gmail credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
+        `[EMAIL DEV FALLBACK] BREVO_API_KEY not set. Skipping email to ${to} (${subject}). ${devNote || ""}`
       );
       return { messageId: "dev-fallback", mocked: true };
     }
 
-    const info = await transporter.sendMail({
-      from: fromEmail,
-      to,
-      subject,
-      html,
-      text,
+    if (typeof fetchImpl !== "function") {
+      throw new Error("Global fetch is unavailable for Brevo API.");
+    }
+
+    const sender = parseSenderAddress(fromEmail);
+    const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal:
+        typeof AbortSignal !== "undefined" && AbortSignal.timeout
+          ? AbortSignal.timeout(10000)
+          : undefined,
     });
 
-    return info;
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errMsg = data?.message || `Brevo HTTP ${response.status}`;
+      throw new Error(errMsg);
+    }
+
+    return {
+      messageId: data.messageId || "brevo-sent",
+      provider: "brevo",
+    };
   }
 
   async function sendOtpEmail({ to, name, otp, purpose }) {
