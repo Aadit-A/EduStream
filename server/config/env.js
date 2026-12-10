@@ -27,6 +27,8 @@ const OTP_RESEND_COOLDOWN_SECONDS = parseInt(process.env.OTP_RESEND_COOLDOWN_SEC
 const OTP_MAX_ATTEMPTS = parseInt(process.env.OTP_MAX_ATTEMPTS, 10) || 5;
 const VIDEO_STORAGE_MODE = process.env.VIDEO_STORAGE_MODE === "local" ? "local" : "gridfs";
 const MAX_VIDEO_SIZE_MB = parseInt(process.env.MAX_VIDEO_SIZE_MB, 10) || 50;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 // Defensive check: warn developer early if MONGO_URI is missing
 if (!MONGO_URI) {
@@ -51,4 +53,6 @@ module.exports = {
   OTP_MAX_ATTEMPTS,
   VIDEO_STORAGE_MODE,
   MAX_VIDEO_SIZE_MB,
+  GEMINI_API_KEY,
+  GEMINI_MODEL,
 };

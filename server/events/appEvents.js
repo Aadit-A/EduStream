@@ -56,4 +56,7 @@ appEvents.on("video:uploaded", ({ videoId, courseId, title, isPublished }) => {
 appEvents.on("user:password_reset", (user) => {
   console.log(`[EVENT] Password Reset: ${user.name} <${user.email}>`);
 });
+appEvents.on("contact_report:created", (report) => {
+  console.log(`[EVENT] Contact Report Filed: [${report.category}] "${report.subject}" by ${report.name} <${report.email}>`);
+});
 module.exports = appEvents;

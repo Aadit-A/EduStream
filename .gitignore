@@ -21,3 +21,6 @@ server/uploads/
 .DS_Store
 *.suo
 *.sw?
+
+.vite/
+unslop/

@@ -1,13 +1,21 @@
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const Otp = require("../models/Otp");
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
 const Video = require("../models/Video");
+const Lesson = require("../models/Lesson");
+const Quiz = require("../models/Quiz");
+const QuizAttempt = require("../models/QuizAttempt");
+const Progress = require("../models/Progress");
+const Certificate = require("../models/Certificate");
 const Notification = require("../models/Notification");
 const ActivityLog = require("../models/ActivityLog");
 const { deleteVideoFile } = require("../services/videoStorage");
+const { notifyStudentOfCertificateRevocation } = require("../services/notificationService");
 const appEvents = require("../events/appEvents");
 const { sanitizeUser } = require("../utils/jwt");
+const { invalidateCatalogCache } = require("../services/catalogCache");
 
 const ALLOWED_ROLES = ["student", "instructor", "admin"];
 const COURSE_STATUSES = ["draft", "published"];
@@ -147,7 +155,27 @@ const listInstructorCourses = async (req, res, next) => {
     }
 
     const courses = await Course.find(filter).sort({ createdAt: -1 });
-    return res.json(courses);
+    const courseIds = courses.map((c) => c._id);
+    const [videoCounts, quizCounts] = await Promise.all([
+      Video.aggregate([
+        { $match: { courseId: { $in: courseIds } } },
+        { $group: { _id: "$courseId", count: { $sum: 1 } } },
+      ]),
+      Quiz.aggregate([
+        { $match: { courseId: { $in: courseIds } } },
+        { $group: { _id: "$courseId", count: { $sum: 1 } } },
+      ]),
+    ]);
+    const vMap = new Map(videoCounts.map((v) => [String(v._id), v.count]));
+    const qMap = new Map(quizCounts.map((q) => [String(q._id), q.count]));
+
+    const enriched = courses.map((c) => ({
+      ...c.toJSON(),
+      videoCount: vMap.get(String(c._id)) || 0,
+      quizCount: qMap.get(String(c._id)) || 0,
+    }));
+
+    return res.json(enriched);
   } catch (error) {
     return next(error);
   }
@@ -191,6 +219,7 @@ const createCourseForInstructor = async (req, res, next) => {
       description: typeof description === "string" ? description.trim() : "",
       status: assignedStatus,
     });
+    await invalidateCatalogCache();
 
     await ActivityLog.create({
       action: "COURSE_CREATED",
@@ -239,13 +268,329 @@ const deleteCourseAsAdmin = async (req, res, next) => {
 
     const courseVideos = await Video.find({ courseId });
     await Promise.all(courseVideos.map((v) => deleteVideoFile(v)));
-    await Video.deleteMany({ courseId });
-    await Notification.deleteMany({ courseId });
-    await Enrollment.deleteMany({ courseId });
-    await Course.findByIdAndDelete(courseId);
+    await Promise.all([
+      Video.deleteMany({ courseId }),
+      Lesson.deleteMany({ courseId }),
+      Quiz.deleteMany({ courseId }),
+      QuizAttempt.deleteMany({ courseId }),
+      Progress.deleteMany({ courseId }),
+      Notification.deleteMany({ courseId }),
+      Enrollment.deleteMany({ courseId }),
+      Course.findByIdAndDelete(courseId),
+    ]);
+    await invalidateCatalogCache();
     appEvents.emit("course:deleted", { id: courseId, title: course.title });
 
     return res.json({ message: "Course deleted successfully.", id: courseId });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * List all courses across the platform with video & quiz counts
+ * GET /admin/courses
+ */
+const listAllCourses = async (req, res, next) => {
+  try {
+    const { status, search } = req.query;
+    const filter = {};
+    if (status && COURSE_STATUSES.includes(status)) {
+      filter.status = status;
+    }
+    if (search && typeof search === "string" && search.trim()) {
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      filter.$or = [{ title: regex }, { category: regex }];
+    }
+
+    const [courses, videoCounts, quizCounts] = await Promise.all([
+      Course.find(filter).populate("instructorId", "name email role").sort({ createdAt: -1 }),
+      Video.aggregate([{ $group: { _id: "$courseId", count: { $sum: 1 } } }]),
+      Quiz.aggregate([{ $group: { _id: "$courseId", count: { $sum: 1 } } }]),
+    ]);
+
+    const vMap = new Map(videoCounts.map((v) => [String(v._id), v.count]));
+    const qMap = new Map(quizCounts.map((q) => [String(q._id), q.count]));
+
+    const enriched = courses.map((course) => ({
+      ...course.toJSON(),
+      videoCount: vMap.get(String(course._id)) || 0,
+      quizCount: qMap.get(String(course._id)) || 0,
+    }));
+
+    return res.json(enriched);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * Update a course's publish status or completion status as admin
+ * PATCH /admin/courses/:courseId
+ */
+const updateCourseStatusAsAdmin = async (req, res, next) => {
+  try {
+    const { courseId } = req.params;
+    const actorId = req.user?.sub || req.user?.id;
+    const { status, isContentComplete } = req.body || {};
+
+    const course = await Course.findById(courseId);
+    if (!course) {
+      return res.status(404).json({ message: "Course not found." });
+    }
+
+    const updatedFields = [];
+    const wasPublished = course.status === "published";
+
+    if (status !== undefined) {
+      if (!COURSE_STATUSES.includes(status)) {
+        return res.status(400).json({ message: "Status must be either 'draft' or 'published'." });
+      }
+      if (course.status !== status) {
+        course.status = status;
+        updatedFields.push(`status (${status})`);
+      }
+    }
+
+    if (isContentComplete !== undefined) {
+      if (typeof isContentComplete !== "boolean") {
+        return res.status(400).json({ message: "isContentComplete must be a boolean." });
+      }
+      if (Boolean(course.isContentComplete) !== isContentComplete) {
+        course.isContentComplete = isContentComplete;
+        updatedFields.push(`isContentComplete (${isContentComplete ? "completed" : "not completed"})`);
+      }
+    }
+
+    if (updatedFields.length === 0) {
+      const populated = await Course.findById(courseId).populate("instructorId", "name email role");
+      return res.json({ course: populated, message: "No changes to course status." });
+    }
+
+    await course.save();
+    await invalidateCatalogCache();
+
+    const isPublishing = !wasPublished && course.status === "published";
+    await ActivityLog.create({
+      action: isPublishing ? "COURSE_PUBLISHED" : "COURSE_UPDATED",
+      courseId: course._id,
+      courseTitle: course.title,
+      performedBy: actorId,
+      details: isPublishing ? null : `Updated fields: ${updatedFields.join(", ")}`,
+    });
+
+    if (isPublishing) {
+      appEvents.emit("course:published", course);
+    }
+
+    const populated = await Course.findById(courseId).populate("instructorId", "name email role");
+    return res.json({
+      course: populated,
+      message: "Course status updated.",
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * Get videos and quizzes inside a course for admin management
+ * GET /admin/courses/:courseId/content
+ */
+const getCourseContentAsAdmin = async (req, res, next) => {
+  try {
+    const { courseId } = req.params;
+    const course = await Course.findById(courseId).populate("instructorId", "name email role");
+    if (!course) {
+      return res.status(404).json({ message: "Course not found." });
+    }
+
+    const [videos, quizzes] = await Promise.all([
+      Video.find({ courseId }).sort({ createdAt: -1 }),
+      Quiz.find({ courseId }).sort({ createdAt: -1 }),
+    ]);
+
+    return res.json({ course, videos, quizzes });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * Delete a video from any course as admin
+ * DELETE /admin/videos/:videoId
+ */
+const deleteVideoAsAdmin = async (req, res, next) => {
+  try {
+    const { videoId } = req.params;
+    const actorId = req.user?.sub || req.user?.id;
+
+    const video = await Video.findById(videoId);
+    if (!video) {
+      return res.status(404).json({ message: "Video not found." });
+    }
+
+    const course = await Course.findById(video.courseId);
+    const linkedLessons = await Lesson.find({ videoId: video._id }).select("_id");
+    const linkedLessonIds = linkedLessons.map((l) => l._id);
+
+    await deleteVideoFile(video);
+    await Promise.all([
+      Notification.deleteMany({ videoId: video._id }),
+      Lesson.deleteMany({ videoId: video._id }),
+      Progress.updateMany(
+        { courseId: video.courseId },
+        {
+          $pull: {
+            completedVideoIds: video._id,
+            ...(linkedLessonIds.length > 0
+              ? { completedLessonIds: { $in: linkedLessonIds } }
+              : {}),
+          },
+        }
+      ),
+      Video.findByIdAndDelete(video._id),
+    ]);
+    await invalidateCatalogCache();
+
+    if (course) {
+      await ActivityLog.create({
+        action: "COURSE_UPDATED",
+        courseId: course._id,
+        courseTitle: course.title,
+        performedBy: actorId,
+        details: `Deleted video: ${video.title}`,
+      });
+    }
+
+    return res.json({ message: "Video deleted successfully.", id: videoId });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * Delete a quiz and its attempts from any course as admin
+ * DELETE /admin/quizzes/:quizId
+ */
+const deleteQuizAsAdmin = async (req, res, next) => {
+  try {
+    const { quizId } = req.params;
+    const actorId = req.user?.sub || req.user?.id;
+
+    const quiz = await Quiz.findById(quizId);
+    if (!quiz) {
+      return res.status(404).json({ message: "Quiz not found." });
+    }
+
+    const course = await Course.findById(quiz.courseId);
+    await Promise.all([
+      Quiz.findByIdAndDelete(quiz._id),
+      QuizAttempt.deleteMany({ quizId: quiz._id }),
+    ]);
+
+    if (course) {
+      await ActivityLog.create({
+        action: "COURSE_UPDATED",
+        courseId: course._id,
+        courseTitle: course.title,
+        performedBy: actorId,
+        details: `Deleted quiz: ${quiz.title}`,
+      });
+    }
+
+    return res.json({ message: "Quiz deleted successfully.", id: quizId });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * List certificates earned by a specific student
+ * GET /admin/students/:studentId/certificates
+ */
+const listStudentCertificates = async (req, res, next) => {
+  try {
+    const { studentId } = req.params;
+    const student = await User.findById(studentId).select("-password");
+    if (!student) {
+      return res.status(404).json({ message: "Student account not found." });
+    }
+    if (student.role !== "student") {
+      return res.status(400).json({ message: "Selected user is not a student." });
+    }
+
+    const certificates = await Certificate.find({ studentId })
+      .populate({
+        path: "courseId",
+        select: "title category instructorId",
+        populate: { path: "instructorId", select: "name email" },
+      })
+      .sort({ issuedAt: -1 });
+
+    return res.json(certificates);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * Delete a student's certificate and notify + email the student to contact instructor if needed
+ * DELETE /admin/certificates/:certificateId
+ */
+const deleteCertificateAsAdmin = async (req, res, next) => {
+  try {
+    const { certificateId } = req.params;
+    const actorId = req.user?.sub || req.user?.id;
+
+    const query = mongoose.Types.ObjectId.isValid(certificateId)
+      ? { $or: [{ _id: certificateId }, { certificateId: String(certificateId).trim().toUpperCase() }] }
+      : { certificateId: String(certificateId).trim().toUpperCase() };
+
+    const cert = await Certificate.findOne(query)
+      .populate("studentId", "name email role")
+      .populate({
+        path: "courseId",
+        select: "title category instructorId",
+        populate: { path: "instructorId", select: "name email" },
+      });
+
+    if (!cert) {
+      return res.status(404).json({ message: "Certificate not found." });
+    }
+
+    await Certificate.findByIdAndDelete(cert._id);
+
+    const courseId = cert.courseId?._id || cert.courseId;
+    const courseTitle = cert.courseTitle || cert.courseId?.title || "Course";
+    const instructorName = cert.courseId?.instructorId?.name || cert.instructorName || "Course Instructor";
+    const instructorEmail = cert.courseId?.instructorId?.email || "";
+
+    const notifyResult = await notifyStudentOfCertificateRevocation({
+      student: cert.studentId,
+      courseId,
+      courseTitle,
+      certificateCode: cert.certificateId,
+      instructorName,
+      instructorEmail,
+    });
+
+    if (courseId) {
+      await ActivityLog.create({
+        action: "COURSE_UPDATED",
+        courseId,
+        courseTitle,
+        performedBy: actorId,
+        details: `Deleted certificate ${cert.certificateId} for ${cert.studentName}`,
+      });
+    }
+
+    return res.json({
+      message: "Certificate deleted and student notified.",
+      id: cert.id,
+      emailSent: notifyResult.emailSent,
+    });
   } catch (error) {
     return next(error);
   }
@@ -406,12 +751,19 @@ module.exports = {
   listAllUsers,
   updateUserAccount,
   deleteUserAccount,
+  listAllCourses,
   listInstructorCourses,
   createCourseForInstructor,
+  updateCourseStatusAsAdmin,
   deleteCourseAsAdmin,
+  getCourseContentAsAdmin,
+  deleteVideoAsAdmin,
+  deleteQuizAsAdmin,
   listAllEnrollments,
   listStudentEnrollments,
   grantStudentEnrollment,
   updateEnrollmentAccess,
   deleteEnrollmentAsAdmin,
+  listStudentCertificates,
+  deleteCertificateAsAdmin,
 };

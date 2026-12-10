@@ -1,16 +1,59 @@
 const Course = require("../models/Course");
 const Enrollment = require("../models/Enrollment");
+const Progress = require("../models/Progress");
 const Video = require("../models/Video");
 const Notification = require("../models/Notification");
 const ActivityLog = require("../models/ActivityLog");
 const { deleteVideoFile } = require("../services/videoStorage");
+const { notifyStudentsOfNewCourse } = require("../services/notificationService");
 const appEvents = require("../events/appEvents");
+const {
+  readCatalogCache,
+  writeCatalogCache,
+  invalidateCatalogCache,
+} = require("../services/catalogCache");
 
-// Get all courses with published video counts
+// Get all courses with published video counts, visibility filtering, and search/category filters
 const getAllCourses = async (req, res, next) => {
   try {
+    const canCache =
+    !req.user &&
+    !req.get("authorization") &&
+    Object.keys(req.query).length === 0;
+
+  const cached = canCache ? await readCatalogCache() : null;
+
+  if (cached?.courses != null) {
+    return res.set("X-Catalog-Cache", "HIT").json(cached.courses);
+  }
+    const query = {};
+    const role = req.user?.role;
+    const userId = req.user?.sub || req.user?.id;
+
+    // Hide draft courses from public/student callers
+    if (role === "admin") {
+      // Admin can see all courses
+    } else if (role === "instructor" && userId) {
+      query.$or = [{ status: "published" }, { instructorId: userId }];
+    } else {
+      query.status = "published";
+    }
+
+    if (req.query.category && req.query.category !== "all") {
+      query.category = req.query.category;
+    }
+
+    if (req.query.search && String(req.query.search).trim()) {
+      const escaped = String(req.query.search)
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      query.$and = query.$and || [];
+      query.$and.push({ $or: [{ title: regex }, { description: regex }, { category: regex }] });
+    }
+
     const [courses, videoCounts] = await Promise.all([
-      Course.find(),
+      Course.find(query),
       Video.aggregate([
         { $match: { isPublished: true } },
         { $group: { _id: "$courseId", count: { $sum: 1 } } },
@@ -24,7 +67,13 @@ const getAllCourses = async (req, res, next) => {
       return json;
     });
 
-    res.json(enriched);
+    if (cached) {
+      await writeCatalogCache(cached.key, enriched);
+    }
+
+    return res
+      .set("X-Catalog-Cache", cached ? "MISS" : "BYPASS")
+      .json(enriched);
   } catch (error) {
     next(error);
   }
@@ -58,7 +107,7 @@ const createCourse = async (req, res, next) => {
       description,
       status: status || "draft",
     });
-    
+    await invalidateCatalogCache();
     // Log the course creation in ActivityLog
     await ActivityLog.create({
       action: "COURSE_CREATED",
@@ -68,6 +117,9 @@ const createCourse = async (req, res, next) => {
     });
     
     appEvents.emit("course:created", course);
+    if (course.status === "published") {
+      notifyStudentsOfNewCourse({ course }).catch(() => {});
+    }
     res.status(201).json(course);
   } catch (error) {
     next(error);
@@ -91,6 +143,7 @@ const updateCourse = async (req, res, next) => {
       new: true,
       runValidators: true,
     });
+    await invalidateCatalogCache();
 
     // Record audit log
     if (isPublishing) {
@@ -101,6 +154,7 @@ const updateCourse = async (req, res, next) => {
         performedBy: course.instructorId,
       });
       appEvents.emit("course:published", updatedCourse);
+      notifyStudentsOfNewCourse({ course: updatedCourse }).catch(() => {});
     } else {
       await ActivityLog.create({
         action: "COURSE_UPDATED",
@@ -139,6 +193,7 @@ const deleteCourse = async (req, res, next) => {
     await Notification.deleteMany({ courseId: req.params.id });
     await Enrollment.deleteMany({ courseId: req.params.id });
     await Course.findByIdAndDelete(req.params.id);
+    await invalidateCatalogCache();
     appEvents.emit("course:deleted", { id: req.params.id, title: course.title });
 
     res.json({ message: "Course deleted successfully" });
@@ -216,6 +271,65 @@ const enrollInCourse = async (req, res, next) => {
   }
 };
 
+// Self-service unenroll for authenticated student
+const unenrollFromCourse = async (req, res, next) => {
+  try {
+    const studentId = req.user.sub || req.user.id;
+    const courseId = req.params.id;
+
+    const deleted = await Enrollment.findOneAndDelete({ studentId, courseId });
+    if (!deleted) {
+      return res.status(404).json({ message: "Enrollment not found for this course." });
+    }
+
+    return res.json({ message: "Successfully unenrolled from course." });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// Get enrolled students & completion rates for an instructor's course
+const getCourseStudents = async (req, res, next) => {
+  try {
+    const courseId = req.params.id;
+    const [enrollments, progressList] = await Promise.all([
+      Enrollment.find({ courseId })
+        .populate("studentId", "name email")
+        .sort({ enrolledAt: -1 }),
+      Progress.find({ courseId }),
+    ]);
+
+    const progressMap = new Map(
+      progressList.map((p) => [String(p.studentId), p])
+    );
+
+    const students = enrollments
+      .filter((e) => e.studentId)
+      .map((e) => {
+        const sId = String(e.studentId._id || e.studentId.id);
+        const prog = progressMap.get(sId);
+        return {
+          enrollmentId: String(e._id),
+          studentId: sId,
+          name: e.studentId.name || "Unknown",
+          email: e.studentId.email || "",
+          hasAccess: Boolean(e.hasAccess),
+          enrolledAt: e.enrolledAt,
+          completionPercent: prog?.completionPercent || 0,
+          isCompleted: Boolean(prog?.completedAt || (prog?.completionPercent || 0) >= 100),
+        };
+      });
+
+    return res.json({
+      courseId,
+      totalEnrolled: students.length,
+      students,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   getAllCourses,
   getCourseById,
@@ -224,4 +338,6 @@ module.exports = {
   deleteCourse,
   getMyEnrollments,
   enrollInCourse,
+  unenrollFromCourse,
+  getCourseStudents,
 };

@@ -36,8 +36,17 @@ const seedDatabase = async () => {
       isVerified: true,
     });
 
+    const admin = await User.create({
+      name: "System Administrator",
+      email: "admin@edustream.com",
+      password: "Admin@1234",
+      role: "admin",
+      isVerified: true,
+    });
+
     console.log(`Created Instructor: ${instructor.name} (${instructor.email})`);
     console.log(`Created Student: ${student.name} (${student.email})`);
+    console.log(`Created Admin: ${admin.name} (${admin.email})`);
 
     // 2. Create demo courses linked to instructor
     console.log("Seeding courses...");

@@ -2,6 +2,9 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import OtpVerificationForm from "../components/OtpVerificationForm.jsx";
+import BlurText from "../components/BlurText.jsx";
+import SpotlightCard from "../components/SpotlightCard.jsx";
+import SilkBackground from "../components/SilkBackground.jsx";
 
 export default function Register() {
   const { register, verifyOtp, resendOtp } = useAuth();
@@ -106,12 +109,45 @@ export default function Register() {
   };
 
   return (
-    <main className="page-shell">
-      <section className="form-card">
+    <main className="page-shell auth-split-shell">
+      <div className="auth-split-grid">
+        <aside className="auth-silk-panel" aria-label="Join LearnFlow">
+          <SilkBackground speed={1.15} baseColor="#111626" silkColor="#244BFF" highlightColor="#7CA2FF" />
+          <div className="auth-silk-content">
+            <div className="pulse-beacon-pill is-dark" style={{ marginBottom: "1rem" }}>
+              <span className="pulse-beacon-ring" aria-hidden="true" />
+              <span>ARCHIVE MEMBERSHIP · OTP SECURED</span>
+            </div>
+            <h2 className="auth-silk-heading">
+              Begin learning or authoring inside the archive.
+            </h2>
+            <p className="auth-silk-copy">
+              Create a Student account to explore published volumes and earn certificates,
+              or register as an Instructor to craft readings, video lectures, and timed quizzes.
+            </p>
+            <ul className="auth-silk-points">
+              <li>Email OTP account verification</li>
+              <li>Role-tailored workspaces</li>
+              <li>Real-time course alerts</li>
+            </ul>
+          </div>
+        </aside>
+
+        <SpotlightCard
+          as="section"
+          theme="light"
+          spotlightColor="#1F3FB0"
+          intensity={0.08}
+          borderGlow={0.5}
+          className="form-card auth-split-card"
+        >
         <p className="eyebrow">
           {otpChallenge ? "Email verification" : "Create an account"}
         </p>
-        <h1>{otpChallenge ? "Verify Your Email" : "Register"}</h1>
+        <BlurText
+          as="h1"
+          text={otpChallenge ? "Verify Your Email" : "Register"}
+        />
 
         {otpChallenge ? (
           <OtpVerificationForm
@@ -205,7 +241,8 @@ export default function Register() {
             Login here
           </Link>
         </p>
-      </section>
+        </SpotlightCard>
+      </div>
     </main>
   );
 }

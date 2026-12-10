@@ -21,6 +21,11 @@ const courseSchema = new mongoose.Schema(
       enum: ["draft", "published"],
       default: "draft",
     },
+    // Whether the instructor has finished adding all modules/weeks to this course
+    isContentComplete: {
+      type: Boolean,
+      default: false,
+    },
     // Reference to the User who created this course
     instructorId: {
       type: mongoose.Schema.Types.ObjectId,

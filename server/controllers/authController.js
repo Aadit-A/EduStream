@@ -4,7 +4,12 @@ const Otp = require("../models/Otp");
 const appEvents = require("../events/appEvents");
 const { generateToken, verifyToken, sanitizeUser } = require("../utils/jwt");
 const { generateOtpCode, hashOtp, verifyOtpHash } = require("../utils/otp");
-const { sendOtpEmail, sendWelcomeEmail, sendPasswordResetEmail } = require("../services/emailService");
+const {
+  sendOtpEmail,
+  sendWelcomeEmail,
+  sendPasswordResetEmail,
+  sendLoginAlertEmail,
+} = require("../services/emailService");
 const {
   JWT_SECRET,
   OTP_EXPIRY_MINUTES,
@@ -202,6 +207,7 @@ const verifyOtp = async (req, res, next) => {
 
     let user;
     let welcomeEmailSent = false;
+    let loginEmailSent = false;
 
     if (purpose === "register") {
       const existingUser = await User.findOne({ email: normalizedEmail });
@@ -257,6 +263,18 @@ const verifyOtp = async (req, res, next) => {
       }
 
       appEvents.emit("user:logged_in", user);
+
+      try {
+        await sendLoginAlertEmail({
+          to: user.email,
+          name: user.name,
+          role: user.role,
+          timestamp: new Date(),
+        });
+        loginEmailSent = true;
+      } catch (emailErr) {
+        console.error(`[EMAIL ERROR] Failed to send login alert email to ${user.email}:`, emailErr.message);
+      }
     }
 
     const safeUser = sanitizeUser(user);
@@ -270,6 +288,7 @@ const verifyOtp = async (req, res, next) => {
       email: safeUser.email,
       role: safeUser.role,
       welcomeEmailSent,
+      loginEmailSent,
     });
   } catch (error) {
     if (error?.code === 11000) {

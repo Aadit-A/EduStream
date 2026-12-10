@@ -1,0 +1,27 @@
+services:
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  api:
+    build:
+      context: ./server
+    env_file:
+      - .env
+    environment:
+      PORT: "3001"
+      CLIENT_ORIGIN: http://127.0.0.1:8080
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:3003:3001"
+
+  web:
+    build:
+      context: .
+      args:
+        VITE_API_BASE: http://127.0.0.1:3003
+    ports:
+      - "127.0.0.1:8080:80"

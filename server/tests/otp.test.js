@@ -132,3 +132,61 @@ test("5. emailService surfaces SMTP errors and handles missing credentials in de
     /GMAIL_USER and GMAIL_APP_PASSWORD must be configured/
   );
 });
+
+test("6. emailService sends login alert email and certificate revocation email", async () => {
+  const sentPayloads = [];
+  const mockTransporter = {
+    sendMail: async (payload) => {
+      sentPayloads.push(payload);
+      return { messageId: `smtp_${sentPayloads.length}` };
+    },
+  };
+
+  const service = createEmailService({
+    fromEmail: "LearnFlow <sender@gmail.com>",
+    clientOrigin: "https://learnflow-web.onrender.com/",
+    transporter: mockTransporter,
+  });
+
+  await service.sendLoginAlertEmail({
+    to: "student@learnflow.io",
+    name: "Grace Hopper",
+    role: "student",
+    timestamp: new Date("2026-12-10T10:00:00Z"),
+  });
+
+  await service.sendCertificateRevokedEmail({
+    to: "student@learnflow.io",
+    name: "Grace Hopper",
+    courseTitle: "Algorithms 101",
+    certificateCode: "EDU-2026-ABCD1234",
+    instructorName: "Alan Turing",
+    instructorEmail: "turing@learnflow.io",
+  });
+
+  assert.equal(sentPayloads.length, 2);
+  assert.equal(sentPayloads[0].subject, "Successful sign-in to your LearnFlow account");
+  assert.ok(sentPayloads[0].html.includes("Grace Hopper"));
+  assert.ok(sentPayloads[0].html.includes("student"));
+
+  assert.equal(sentPayloads[1].subject, "Certificate Notice: Algorithms 101 Removed");
+  assert.ok(sentPayloads[1].html.includes("EDU-2026-ABCD1234"));
+  assert.ok(sentPayloads[1].html.includes("Alan Turing"));
+  assert.ok(sentPayloads[1].html.includes("turing@learnflow.io"));
+  assert.ok(sentPayloads[1].text.includes("misunderstanding"));
+
+  await service.sendAdminReportEmail({
+    to: "admin@learnflow.io",
+    adminName: "Super Admin",
+    reporterName: "Grace Hopper",
+    reporterEmail: "student@learnflow.io",
+    category: "Complaint",
+    subject: "Quiz timer issue",
+    message: "The quiz submitted early on mobile.",
+  });
+
+  assert.equal(sentPayloads.length, 3);
+  assert.equal(sentPayloads[2].subject, "[LearnFlow Report] Complaint: Quiz timer issue");
+  assert.ok(sentPayloads[2].html.includes("Grace Hopper"));
+  assert.ok(sentPayloads[2].html.includes("/admin?tab=reports"));
+});
