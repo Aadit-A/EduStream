@@ -8,6 +8,8 @@ const {
   SMTP_SECURE,
   RESEND_API_KEY,
   RESEND_FROM_EMAIL,
+  BREVO_API_KEY,
+  BREVO_FROM_EMAIL,
   CLIENT_ORIGIN,
   NODE_ENV,
   OTP_EXPIRY_MINUTES,
@@ -50,6 +52,16 @@ function createEmailService(config = {}) {
       : RESEND_API_KEY;
   const resendFromEmail =
     config.resendFromEmail || RESEND_FROM_EMAIL || fromEmail || "LearnFlow <onboarding@resend.dev>";
+  const brevoApiKey =
+    config.brevoApiKey !== undefined
+      ? config.brevoApiKey
+      : hasExplicitSmtpOverride
+      ? ""
+      : BREVO_API_KEY;
+  const brevoFromEmail =
+    config.brevoFromEmail || BREVO_FROM_EMAIL || fromEmail || (gmailUser ? `LearnFlow <${gmailUser}>` : "");
+  const isRenderEnv =
+    config.isRender !== undefined ? Boolean(config.isRender) : Boolean(process.env.RENDER);
   const fetchImpl = config.fetchImpl || globalThis.fetch;
   const clientOrigin = config.clientOrigin || CLIENT_ORIGIN;
   const nodeEnv = config.nodeEnv || NODE_ENV;
@@ -69,6 +81,43 @@ function createEmailService(config = {}) {
       greetingTimeout: 6000,
       socketTimeout: 10000,
     });
+  }
+
+  function parseSenderAddress(rawSender) {
+    const match = String(rawSender || "").match(/^(.*?)<([^>]+)>$/);
+    if (match) {
+      return { name: match[1].trim().replace(/^["']|["']$/g, "") || "LearnFlow", email: match[2].trim() };
+    }
+    return { name: "LearnFlow", email: String(rawSender || "").trim() };
+  }
+
+  async function sendViaBrevo({ to, subject, html, text }) {
+    if (typeof fetchImpl !== "function") {
+      throw new Error("Global fetch is unavailable for Brevo API.");
+    }
+    const sender = parseSenderAddress(brevoFromEmail);
+    const response = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const errMsg = data?.message || `Brevo HTTP ${response.status}`;
+      throw new Error(errMsg);
+    }
+    return { messageId: data.messageId || "brevo-sent", provider: "brevo" };
   }
 
   async function sendViaResend({ to, subject, html, text }) {
@@ -99,22 +148,49 @@ function createEmailService(config = {}) {
   }
 
   async function dispatchEmail({ to, subject, html, text, devNote }) {
-    if (resendApiKey && !config.transporter) {
-      try {
-        return await sendViaResend({ to, subject, html, text });
-      } catch (resendErr) {
-        if (!transporter) {
-          throw resendErr;
+    if (!config.transporter) {
+      let httpsErr = null;
+
+      if (brevoApiKey) {
+        try {
+          return await sendViaBrevo({ to, subject, html, text });
+        } catch (err) {
+          httpsErr = err;
+          console.warn(`[EMAIL WARN] Brevo failed (${err.message}).`);
         }
-        console.warn(
-          `[EMAIL WARN] Resend failed (${resendErr.message}); falling back to SMTP...`
-        );
+      }
+
+      if (resendApiKey) {
+        try {
+          return await sendViaResend({ to, subject, html, text });
+        } catch (err) {
+          httpsErr = err;
+          console.warn(`[EMAIL WARN] Resend failed (${err.message}).`);
+        }
+      }
+
+      if (httpsErr) {
+        if (!transporter || isRenderEnv) {
+          throw httpsErr;
+        }
+        try {
+          const info = await transporter.sendMail({
+            from: fromEmail,
+            to,
+            subject,
+            html,
+            text,
+          });
+          return info;
+        } catch {
+          throw httpsErr;
+        }
       }
     }
 
     if (!transporter) {
       if (nodeEnv === "production") {
-        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured (or set RESEND_API_KEY).");
+        throw new Error("GMAIL_USER and GMAIL_APP_PASSWORD must be configured (or set RESEND_API_KEY / BREVO_API_KEY).");
       }
       console.warn(
         `[EMAIL DEV FALLBACK] Email credentials not set. Skipping email to ${to} (${subject}). ${devNote || ""}`

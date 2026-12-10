@@ -224,3 +224,58 @@ test("7. emailService sends email over Resend HTTPS API when RESEND_API_KEY is c
   assert.deepEqual(requests[0].body.to, ["user@learnflow.io"]);
   assert.ok(requests[0].body.html.includes("987654"));
 });
+
+test("8. emailService supports Brevo HTTPS API and surfaces Resend errors on Render instead of SMTP timeout", async () => {
+  const brevoRequests = [];
+  const brevoService = createEmailService({
+    brevoApiKey: "xkeysib-test-123",
+    brevoFromEmail: "LearnFlow <ohno4765@gmail.com>",
+    fetchImpl: async (url, options) => {
+      brevoRequests.push({ url, options, body: JSON.parse(options.body) });
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({ messageId: "brevo_msg_001" }),
+      };
+    },
+  });
+
+  const brevoResult = await brevoService.sendOtpEmail({
+    to: "student@example.com",
+    name: "Student",
+    otp: "135790",
+    purpose: "login",
+  });
+
+  assert.equal(brevoResult.messageId, "brevo_msg_001");
+  assert.equal(brevoResult.provider, "brevo");
+  assert.equal(brevoRequests[0].url, "https://api.brevo.com/v3/smtp/email");
+  assert.equal(brevoRequests[0].options.headers["api-key"], "xkeysib-test-123");
+  assert.deepEqual(brevoRequests[0].body.sender, {
+    name: "LearnFlow",
+    email: "ohno4765@gmail.com",
+  });
+
+  const renderResendFailService = createEmailService({
+    resendApiKey: "re_test_key",
+    isRender: true,
+    fetchImpl: async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({
+        message: "You can only send testing emails to your own email address.",
+      }),
+    }),
+  });
+
+  await assert.rejects(
+    () =>
+      renderResendFailService.sendOtpEmail({
+        to: "other@example.com",
+        name: "Other",
+        otp: "112233",
+        purpose: "login",
+      }),
+    /You can only send testing emails to your own email address/
+  );
+});
