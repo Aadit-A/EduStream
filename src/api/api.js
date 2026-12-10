@@ -1,5 +1,19 @@
 // API helper with token-authenticated endpoints and async handling
-const API_BASE = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE) || "http://localhost:3001";
+const envApiBase =
+  typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE
+    ? String(import.meta.env.VITE_API_BASE).trim().replace(/\/+$/, "")
+    : "";
+
+const isLocalhost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+const API_BASE =
+  envApiBase ||
+  (typeof window !== "undefined" && !isLocalhost
+    ? `${window.location.origin}/api`
+    : "http://localhost:3001");
+
 const TOKEN_KEY = "accessToken";
 
 function requestHeaders(includeJson = false) {

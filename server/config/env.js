@@ -11,7 +11,10 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 const PORT = parseInt(process.env.PORT, 10) || 3001;
 const MONGO_URI = process.env.MONGO_URI;
 const NODE_ENV = process.env.NODE_ENV || "development";
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
+const CLIENT_ORIGIN =
+  process.env.CLIENT_ORIGIN ||
+  process.env.RENDER_EXTERNAL_URL ||
+  "http://localhost:5173";
 const JWT_SECRET = process.env.JWT_SECRET || "edustream_jwt_secret_key_2026_super_secure_key_at_least_32_characters";
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
 const GMAIL_USER = process.env.GMAIL_USER || "";
