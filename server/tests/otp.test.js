@@ -191,34 +191,53 @@ test("6. emailService sends login alert email and certificate revocation email",
   assert.ok(sentPayloads[2].html.includes("/admin?tab=reports"));
 });
 
-test("7. emailService sends email over Brevo HTTPS API when BREVO_API_KEY is configured", async () => {
-  const brevoRequests = [];
-  const brevoService = createEmailService({
-    brevoApiKey: "xkeysib-test-123",
-    brevoFromEmail: "LearnFlow <ohno4765@gmail.com>",
-    fetchImpl: async (url, options) => {
-      brevoRequests.push({ url, options, body: JSON.parse(options.body) });
+test("7. emailService sends email over Gmail REST API (OAuth2) and caches access token", async () => {
+  const calls = [];
+  const mockFetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url === "https://oauth2.googleapis.com/token") {
       return {
         ok: true,
-        status: 201,
-        json: async () => ({ messageId: "brevo_msg_001" }),
+        status: 200,
+        json: async () => ({ access_token: "ya29.test_access_token", expires_in: 3600 }),
       };
-    },
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: "gmail_api_msg_001" }),
+    };
+  };
+
+  const service = createEmailService({
+    fromEmail: "LearnFlow <ohno4765@gmail.com>",
+    gmailClientId: "client-id-123",
+    gmailClientSecret: "client-secret-456",
+    gmailRefreshToken: "refresh-token-789",
+    fetchImpl: mockFetch,
   });
 
-  const brevoResult = await brevoService.sendOtpEmail({
+  const first = await service.sendOtpEmail({
     to: "student@example.com",
     name: "Student",
     otp: "135790",
     purpose: "login",
   });
-
-  assert.equal(brevoResult.messageId, "brevo_msg_001");
-  assert.equal(brevoResult.provider, "brevo");
-  assert.equal(brevoRequests[0].url, "https://api.brevo.com/v3/smtp/email");
-  assert.equal(brevoRequests[0].options.headers["api-key"], "xkeysib-test-123");
-  assert.deepEqual(brevoRequests[0].body.sender, {
-    name: "LearnFlow",
-    email: "ohno4765@gmail.com",
+  const second = await service.sendLoginAlertEmail({
+    to: "student@example.com",
+    name: "Student",
+    role: "student",
   });
+
+  assert.equal(first.messageId, "gmail_api_msg_001");
+  assert.equal(first.provider, "gmail-api");
+  assert.equal(second.provider, "gmail-api");
+  // Token endpoint called once (cached for second email), messages/send called twice
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].url, "https://oauth2.googleapis.com/token");
+  assert.equal(calls[1].url, "https://gmail.googleapis.com/gmail/v1/users/me/messages/send");
+  assert.equal(calls[1].options.headers.Authorization, "Bearer ya29.test_access_token");
+  const rawMime = Buffer.from(JSON.parse(calls[1].options.body).raw, "base64url").toString("utf8");
+  assert.ok(rawMime.includes("From: LearnFlow <ohno4765@gmail.com>"));
+  assert.ok(rawMime.includes("To: student@example.com"));
 });
