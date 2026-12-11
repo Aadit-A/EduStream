@@ -1,5 +1,6 @@
 const User = require("../models/User");
 const appEvents = require("../events/appEvents");
+const { sendPasswordResetEmail } = require("../services/emailService");
 
 // Get all users (passwords excluded)
 const getAllUsers = async (req, res, next) => {
@@ -107,8 +108,21 @@ const changeMyPassword = async (req, res, next) => {
       return res.status(401).json({ message: "Current password is incorrect." });
     }
 
+    if (String(currentPassword) === String(newPassword)) {
+      return res.status(400).json({ message: "Password already in use" });
+    }
+
     user.password = String(newPassword);
     await user.save();
+
+    try {
+      await sendPasswordResetEmail({
+        to: user.email,
+        name: user.name,
+      });
+    } catch (emailErr) {
+      console.error(`[EMAIL ERROR] Failed to send password change email to ${user.email}:`, emailErr.message);
+    }
 
     return res.json({ message: "Password updated successfully." });
   } catch (error) {

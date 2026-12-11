@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { apiGet, apiPatch } from "../api/api.js";
 import CertificateModal from "../components/CertificateModal.jsx";
@@ -7,7 +8,8 @@ import DitherVeil from "../components/DitherVeil.jsx";
 import SpotlightCard from "../components/SpotlightCard.jsx";
 
 export default function Profile() {
-  const { currentUser, setCurrentUser } = useAuth();
+  const { currentUser, setCurrentUser, logout } = useAuth();
+  const navigate = useNavigate();
   const [name, setName] = useState(currentUser?.name || "");
   const [profileMsg, setProfileMsg] = useState({ type: "", text: "" });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -80,6 +82,10 @@ export default function Profile() {
       setPasswordMsg({ type: "error", text: "New passwords do not match." });
       return;
     }
+    if (passwords.currentPassword === passwords.newPassword) {
+      setPasswordMsg({ type: "error", text: "Password already in use" });
+      return;
+    }
 
     setSavingPassword(true);
     setPasswordMsg({ type: "", text: "" });
@@ -95,7 +101,8 @@ export default function Profile() {
     }
 
     setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
-    setPasswordMsg({ type: "success", text: "Password updated successfully." });
+    logout();
+    navigate("/login");
   };
 
   return (
