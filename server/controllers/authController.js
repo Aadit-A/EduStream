@@ -527,6 +527,11 @@ const resetPassword = async (req, res, next) => {
       return res.status(404).json({ message: "User account not found." });
     }
 
+    const isSamePassword = await user.comparePassword(newPassword);
+    if (isSamePassword) {
+      return res.status(400).json({ message: "Password already in use" });
+    }
+
     user.password = newPassword;
     await user.save();
 
